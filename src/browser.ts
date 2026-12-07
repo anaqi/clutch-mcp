@@ -167,8 +167,8 @@ export async function apiGet(apiPath: string, opts: { auth?: boolean } = {}): Pr
   }
   let res = await once()
   if (res.status === 202) {
-    // The API sometimes answers 202 with an empty body while it warms; one short retry.
-    await new Promise(r => setTimeout(r, 700))
+    // 202 + empty body is the CDN's bot-check answer: the page must (re)load so the browser earns its token.
+    await reloadHome()
     res = await once()
   }
   if (res.status === 401 && opts.auth !== false) {
