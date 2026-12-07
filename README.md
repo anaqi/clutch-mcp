@@ -1,0 +1,70 @@
+# clutch-mcp
+
+A **read-only** [MCP](https://modelcontextprotocol.io) server for [Clutch.ca](https://www.clutch.ca), the Canadian online used-car retailer.
+It reads vehicle data and, when you are signed in, your own account state (saved cars, checkout, trade-in credit,
+orders) through a real, persistent Chrome session.
+
+> Unofficial. Clutch has no public API; this uses the same JSON endpoints the website itself calls, from inside the
+> site's own page. Keep request volume low. **Nothing here can buy, reserve, save or edit anything**: every request is a GET.
+
+## Why a browser
+
+`clutch.ca` is a single-page app. Its data comes from `api.clutch.ca`, which sits behind a CDN bot check that plain HTTP
+clients fail (`202` with an empty body). So requests are made with `fetch()` **inside a signed-in clutch.ca tab**:
+the browser earns the bot-check token, and the site's own cookies, CSRF header and token refresh apply. This server never
+reads, stores, logs or returns a credential or token. Your session lives only in the Chrome profile directory.
+
+Browser: [rebrowser-puppeteer-core](https://github.com/rebrowser/rebrowser-patches) (removes the DevTools `Runtime.enable`
+leak), headed Chrome on a virtual display, persistent profile, closed after 15 idle minutes.
+
+## Tools
+
+Full reference for AI assistants: [docs/TOOLS.md](docs/TOOLS.md).
+
+| Tool | What it does |
+|---|---|
+| `get_vehicle(id, inspection?)` | Everything about one car: VIN, price / was-price, status as your account sees it, buyable, mileage, colours, features, warranty, seller notes, photos (and whether they are real), inspection summary |
+| `get_inspection_report(id)` | The 210-point inspection grouped by category, with every item that did not pass |
+| `list_newest(limit?, page?)` | Newest listings first, same order as the site's newest-first shop page |
+| `search(make?, model?, ...)` | Filtered listings (make, model, text, year, price, mileage, body style, fuel, sort) |
+
+Signed-in account tools are listed in the tool guide.
+
+## Run with Docker
+
+```sh
+docker build -t clutch-mcp .
+
+# 1. Sign in once (visible Chrome over noVNC on http://localhost:6080/vnc.html). Exits when signed in.
+docker run --rm --init --shm-size=1g -p 6080:6080 -v clutch-profile:/profile clutch-mcp login
+
+# 2. Run the MCP server over streamable HTTP (via mcp-proxy) on :3000/mcp
+docker run -d --name clutch-mcp --init --shm-size=1g -p 127.0.0.1:3000:3000 -v clutch-profile:/profile clutch-mcp http
+```
+
+stdio: `docker run -i --rm --init --shm-size=1g -v clutch-profile:/profile clutch-mcp`
+
+There is **no authentication** on the HTTP endpoint: keep it on localhost or behind your own auth.
+The server never starts a sign-in by itself. If the session expires, tools say so (`Not signed in`), and you run the
+login step again. One lookup from the command line: `docker run --rm --init --shm-size=1g -v clutch-profile:/profile clutch-mcp smoke vehicle <id>`.
+
+## Configuration
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `CLUTCH_PROFILE_DIR` | `./profile` (`/profile` in Docker) | Chrome profile: holds the signed-in session, keep private |
+| `CLUTCH_LOCATION` | `Belleville` | Shop location (name) used for search and prices |
+| `CHROME_PATH` | auto-detect (`/usr/local/bin/chrome` in Docker) | Chrome binary |
+| `BROWSER_IDLE_CLOSE_MS` | `900000` | Close Chrome after this idle time; `0` keeps it open |
+| `CLUTCH_DEBUG_DIR` | unset | Save failed API responses (may contain account details) |
+
+## Notes
+
+- The site exposes no listing time. Items carry `firstPricedAt` / `priceChangedAt` (when a price record was created or
+  last changed) instead.
+- Prices are CAD, before tax; `taxRate` is returned with a vehicle.
+- A field the site does not return is left out, never guessed.
+
+## License
+
+MIT
