@@ -60,7 +60,7 @@ server.registerTool(
   {
     title: 'Newest Clutch listings',
     description:
-      'The newest listings first, in the same order as the site\'s newest-first shop page (Belleville location). Each item: id, year/make/model/trim, ' +
+      'The newest listings first, in the same order as the site\'s newest-first shop page (your nearest shop location). Each item: id, year/make/model/trim, ' +
       'price, wasPrice, mileage, status, priceChangedAt / firstPricedAt (the site exposes no listing time). Up to 32 per page.',
     inputSchema: {
       limit: z.number().int().min(1).max(32).optional().describe('How many to return (default 32)'),

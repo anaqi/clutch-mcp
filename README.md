@@ -56,7 +56,7 @@ login step again. One lookup from the command line: `docker run --rm --init --sh
 | Variable | Default | Purpose |
 |---|---|---|
 | `CLUTCH_PROFILE_DIR` | `./profile` (`/profile` in Docker) | Chrome profile: holds the signed-in session, keep private |
-| `CLUTCH_LOCATION` | `Belleville` | Shop location (name) used for search and prices |
+| `CLUTCH_LOCATION` | account's nearest | Shop location (name) used for search and prices |
 | `CHROME_PATH` | auto-detect (`/usr/local/bin/chrome` in Docker) | Chrome binary |
 | `BROWSER_IDLE_CLOSE_MS` | `900000` | Close Chrome after this idle time; `0` keeps it open |
 | `CLUTCH_DEBUG_DIR` | unset | Save failed API responses (may contain account details) |

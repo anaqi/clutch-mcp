@@ -37,13 +37,30 @@ const allLocations = () =>
     }
   ))
 
-/** The shop location used for search and prices. Default Belleville; CLUTCH_LOCATION overrides (a location name). */
-export async function shopLocation(): Promise<Loc> {
-  const want = (process.env.CLUTCH_LOCATION || 'Belleville').toLowerCase()
-  const list = await allLocations()
-  const hit = list.find(l => l.name.toLowerCase() === want) || list.find(l => l.name.toLowerCase().includes(want))
-  if (!hit) throw new Error(`No Clutch location matches "${want}"`)
-  return hit
+let chosen: Promise<Loc> | null = null
+/**
+ * The shop location used for search and prices: CLUTCH_LOCATION (a location name) if set, else the account's
+ * nearest location, else the first Ontario one.
+ */
+export function shopLocation(): Promise<Loc> {
+  return (chosen ??= (async () => {
+    const list = await allLocations()
+    const want = (process.env.CLUTCH_LOCATION || '').toLowerCase()
+    if (want) {
+      const hit = list.find(l => l.name.toLowerCase() === want) || list.find(l => l.name.toLowerCase().includes(want))
+      if (!hit) throw new Error(`No Clutch location matches "${want}"`)
+      return hit
+    }
+    try {
+      const me = await get('/users/me', { auth: false })
+      const near = list.find(l => l.id === me?.preferredLocation?.closestLocationId)
+      if (near) return near
+    } catch {}
+    return list.find(l => l.provinceId === 'ON') || list[0]
+  })().catch(e => {
+    chosen = null
+    throw e
+  }))
 }
 
 // ---- status ---------------------------------------------------------------------------------------------------------
