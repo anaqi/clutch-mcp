@@ -291,3 +291,171 @@ export async function getInspection(id: number) {
     wrap: r.vehicleWrap || undefined,
   })
 }
+
+// ---- account (needs the signed-in session) ----------------------------------------------------------------------------
+
+/** Drop personal details (addresses, contact, ID numbers, signatures) from anything passed through from the account. */
+const SENSITIVE = /address|phone|email|licen[sc]e|signature|billing|birth|dob|sin\b|persona|cognito|stripe|picture|postal|latitude|longitude|contactInfo|coOwner|owner$|ownershipName|userId|esign|lien(Company|Holder)|loanCompany|vehiclePin|hubSpot|googleMaps|googleAd/i
+function scrub(x: any, depth = 0): any {
+  if (Array.isArray(x)) return x.map(i => scrub(i, depth + 1))
+  if (x && typeof x === 'object') {
+    if (depth > 6) return undefined
+    return clean(Object.fromEntries(Object.entries(x).filter(([k]) => !SENSITIVE.test(k)).map(([k, v]) => [k, scrub(v, depth + 1)])))
+  }
+  return x
+}
+
+export async function getTradeInCredit() {
+  const list = (await get('/users/me/privatePurchases')) as any[]
+  const trades = (list || []).filter(p => p.type === 'TRADE' && !p.deletedAt && !p.voidedAt)
+  if (!trades.length) return { found: false, note: 'No trade-in appraisal on this account.' }
+  const out = trades
+    .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))
+    .map(p => {
+      const d = p.priceDetails || {}
+      return clean({
+        reference: p.referenceCode,
+        state: p.state,
+        expired: p.expired,
+        expiresAt: p.expiredAt,
+        createdAt: p.createdAt,
+        vehicle: clean({ year: p.year, make: p.make, model: p.model, series: p.series, style: p.style, mileage: p.mileage, condition: p.condition, color: p.color }),
+        credit: d.vehicleValue ?? d.totalPrice,
+        breakdown: clean({
+          marketValue: d.marketValue ?? p.marketValue,
+          serviceFee: d.serviceFee ?? p.serviceFee,
+          taxSavings: d.taxSavings,
+          lienAmount: d.lienAmount || undefined,
+          vehicleEquity: d.vehicleEquity,
+          vehicleEquityWithIncentive: d.vehicleEquityWithIncentive !== d.vehicleEquity ? d.vehicleEquityWithIncentive : undefined,
+        }),
+        isFloorOffer: p.isFloorOffer || undefined,
+        incentive: scrub(p.applicableIncentive),
+        scheduledInspectionAt: p.scheduledAt,
+        completedAt: p.completedAt,
+      })
+    })
+  return { found: true, tradeIns: out }
+}
+
+/** Walk an unknown object and return every key/value whose key matches `re` (for fields we only learn once they exist). */
+function pick(x: any, re: RegExp, out: Record<string, any> = {}, path = '', depth = 0) {
+  if (!x || typeof x !== 'object' || depth > 5) return out
+  for (const [k, v] of Object.entries(x)) {
+    if (SENSITIVE.test(k)) continue
+    const p = path ? `${path}.${k}` : k
+    if (re.test(k) && (v === null || typeof v !== 'object')) out[p] = v
+    else if (v && typeof v === 'object') pick(v, re, out, p, depth + 1)
+  }
+  return out
+}
+
+export async function getCheckoutState(vehicleId: number) {
+  const [v, co] = await Promise.all([get(`/vehicles/${vehicleId}`), apiGet('/checkout')])
+  const st = statusOf(v)
+  const sess = v.session
+  const heldUntil = sess?.secondsRemaining != null ? new Date(Date.now() + sess.secondsRemaining * 1000).toISOString() : undefined
+  const result: Record<string, any> = clean({
+    vehicleId,
+    vin: v.vin,
+    status: st.status,
+    heldForYou: st.heldForYou ?? false,
+    heldByAnotherBuyer: st.status === 'reserved' ? true : undefined,
+    holdSecondsRemaining: sess?.secondsRemaining ?? undefined,
+    heldUntil,
+  })
+  if (co.status === 404 && co.body?.code === 'NO_ACTIVE_CHECKOUT') {
+    result.checkoutStarted = false
+    return result
+  }
+  if (co.status === 401) throw new SessionError('/checkout answered 401')
+  if (co.status !== 200) throw new Error(`Clutch answered ${co.status} for /checkout`)
+  const c = co.body || {}
+  const forThisCar = c.vehicleId == null || Number(c.vehicleId) === vehicleId || Number(c.vehicle?.id) === vehicleId
+  result.checkoutStarted = forThisCar
+  if (!forThisCar) {
+    result.activeCheckoutVehicleId = c.vehicleId ?? c.vehicle?.id
+    return result
+  }
+  Object.assign(
+    result,
+    clean({
+      checkoutId: c.id,
+      step: c.stepKey ?? c.currentStep ?? c.step,
+      state: c.state ?? c.status,
+      createdAt: c.createdAt,
+      updatedAt: c.updatedAt,
+      fields: pick(c, /step|status|state|deposit|paid|payment|expire|hold|session|lock|total|price|financ/i),
+    })
+  )
+  return result
+}
+
+export async function listSavedCars() {
+  const loc = await shopLocation()
+  const [me, fav, searches, notif] = await Promise.all([get('/users/me'), get('/users/me/favourites'), get('/savedSearch'), get('/users/me/notifications')])
+  const cars = await Promise.all(
+    ((fav.vehicles || []) as any[]).map(async v => {
+      const rec = v.vehiclePrice || (v.vehiclePrices || []).find((p: any) => p.provinceId === loc.provinceId)
+      let now: any = null
+      try {
+        now = await get(`/vehicles/${v.id}/locations/${loc.id}/price`)
+      } catch {}
+      const price = now?.price ?? rec?.promoPrice ?? rec?.price
+      const was = now?.previousPrice ?? rec?.previousPrice
+      const st = statusOf(v)
+      return clean({
+        id: v.id,
+        vin: v.vin,
+        name: v.name,
+        year: v.year,
+        mileage: v.mileage,
+        price,
+        wasPrice: was,
+        priceDrop: was != null && price != null && was > price ? was - price : undefined,
+        priceChangedAt: rec?.updatedAt,
+        status: st.status,
+        buyable: st.buyable,
+        photo: v.cardPhotoUrl,
+        url: `https://www.clutch.ca/vehicles/${v.id}`,
+      })
+    })
+  )
+  const shown = new Set(cars.map(c => c.id))
+  const alerts = Object.values(notif || {}).filter((n: any) => /price drop|availability/i.test(n.name))
+  return clean({
+    saved: cars,
+    savedIdsNotShown: ((me.likes || []) as number[]).filter(id => !shown.has(id)),
+    savedSearches: (searches as any[]).map(s =>
+      clean({
+        id: s.id,
+        name: s.name,
+        emailFrequency: s.emailFrequency,
+        createdAt: s.createdAt,
+        filters: Object.fromEntries(
+          Object.entries(s.filters || {})
+            .filter(([, v]) => v !== '' && v !== null && !(Array.isArray(v) && !v.length))
+            .map(([k, v]) => [k, Array.isArray(v) ? v.map((i: any) => i?.name ?? i) : v])
+        ),
+      })
+    ),
+    alertSettings: alerts.map((n: any) => ({ name: n.name, medium: n.medium, subscribed: n.isSubscribed, frequency: n.frequency })),
+    note:
+      'Clutch sends price-drop and availability alerts by email only; they are not readable here. Use priceDrop/wasPrice and priceChangedAt to spot drops.',
+  })
+}
+
+export async function getOrderStatus() {
+  const orders = (await get('/users/me/orders')) as any[]
+  if (!orders?.length) return { orders: [], note: 'No orders on this account yet.' }
+  const detailed = await Promise.all(
+    orders.map(async o => {
+      const [detail, tasks] = await Promise.all([
+        get(`/orders/${o.id}`).catch(() => o),
+        get(`/orders/${o.id}/activeTasks`).catch(() => null),
+      ])
+      return scrub({ ...detail, activeTasks: tasks ?? undefined })
+    })
+  )
+  return { orders: detailed }
+}

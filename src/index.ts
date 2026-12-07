@@ -4,7 +4,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod'
 import { SessionError, shutdown } from './browser.js'
-import { getInspection, getVehicle, searchVehicles } from './clutch.js'
+import { getCheckoutState, getInspection, getOrderStatus, getTradeInCredit, getVehicle, listSavedCars, searchVehicles } from './clutch.js'
 
 const server = new McpServer({ name: 'clutch', version: '0.1.0' })
 
@@ -94,6 +94,55 @@ server.registerTool(
     annotations: readOnly,
   },
   async args => run(() => searchVehicles(args))
+)
+
+server.registerTool(
+  'get_trade_in_credit',
+  {
+    title: 'Trade-in credit',
+    description:
+      'This account\'s trade-in appraisal: the credit amount, expiry date, and breakdown (market value, Clutch fee, tax savings, any lien/equity), plus the trade vehicle\'s year/make/model/mileage. found=false when there is no trade-in.',
+    inputSchema: {},
+    annotations: readOnly,
+  },
+  async () => run(() => getTradeInCredit())
+)
+
+server.registerTool(
+  'get_checkout_state',
+  {
+    title: 'Checkout state for a car',
+    description:
+      'Where this account is with one car: whether a checkout was started and which step, whether the car is held for you and until when ' +
+      '(heldForYou, holdSecondsRemaining, heldUntil), whether another buyer has it reserved, and any deposit / payment fields Clutch reports. Never starts or changes a checkout.',
+    inputSchema: { vehicleId: z.number().int().positive().describe('Clutch vehicle id') },
+    annotations: readOnly,
+  },
+  async ({ vehicleId }) => run(() => getCheckoutState(vehicleId))
+)
+
+server.registerTool(
+  'list_saved_cars',
+  {
+    title: 'Saved cars and saved searches',
+    description:
+      'Cars saved (liked) on this account with current price, wasPrice, priceDrop and status, the saved searches and their email frequency, and the alert settings. ' +
+      'Clutch\'s own price-drop emails are not readable; compare priceDrop / priceChangedAt instead. savedIdsNotShown are saved cars Clutch no longer lists (usually sold or removed).',
+    inputSchema: {},
+    annotations: readOnly,
+  },
+  async () => run(() => listSavedCars())
+)
+
+server.registerTool(
+  'get_order_status',
+  {
+    title: 'Orders and delivery status',
+    description: 'Orders on this account (after a purchase) with their status, pickup/delivery details and open tasks. Empty until a purchase is completed. Personal details are removed.',
+    inputSchema: {},
+    annotations: readOnly,
+  },
+  async () => run(() => getOrderStatus())
 )
 
 for (const sig of ['SIGINT', 'SIGTERM'] as const) {
