@@ -1,11 +1,29 @@
-// Live check without an MCP client: npm run smoke -- get /vehicles/<id>   (GET only)
+// Live check without an MCP client (GET only):
+//   npm run smoke -- get /path          raw API GET
+//   npm run smoke -- vehicle <id> [inspection]
+//   npm run smoke -- newest [limit]
+//   npm run smoke -- search make=Infiniti model=QX60 ...
 import { apiGet, shutdown } from './browser.js'
+import { getVehicle, searchVehicles, type SearchOpts } from './clutch.js'
 
-const [cmd, path] = process.argv.slice(2)
+const [cmd, ...rest] = process.argv.slice(2)
+const max = Number(process.env.SMOKE_MAX ?? 8000)
+const show = (x: unknown) => console.log(JSON.stringify(x, null, 2).slice(0, max))
 try {
-  if (cmd !== 'get' || !path) throw new Error('usage: smoke get /path')
-  const r = await apiGet(path)
-  console.log(r.status, JSON.stringify(r.body, null, 2).slice(0, Number(process.env.SMOKE_MAX ?? 6000)))
+  if (cmd === 'get') {
+    const r = await apiGet(rest[0])
+    console.log(r.status)
+    show(r.body)
+  } else if (cmd === 'vehicle') show(await getVehicle(Number(rest[0]), { inspection: rest[1] === 'inspection' }))
+  else if (cmd === 'newest') show(await searchVehicles({ limit: Number(rest[0] || 5) }))
+  else if (cmd === 'search') {
+    const o: Record<string, any> = {}
+    for (const kv of rest) {
+      const [k, v] = kv.split('=')
+      o[k] = /^\d+$/.test(v) ? Number(v) : v === 'true' ? true : v
+    }
+    show(await searchVehicles(o as SearchOpts))
+  } else throw new Error('usage: smoke get|vehicle|newest|search ...')
 } finally {
   await shutdown()
 }
