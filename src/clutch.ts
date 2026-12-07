@@ -272,13 +272,14 @@ export async function getVehicle(id: number, opts: { inspection?: boolean } = {}
   return out
 }
 
-export async function getInspection(id: number) {
+export async function getInspection(id: number, all = false) {
   const r = await get(`/vehicles/${id}/inspectionReport`)
   const items = (r.inspectionReportItems || []) as any[]
   const byCategory: Record<string, any> = {}
   for (const i of items) {
-    const c = (byCategory[i.category || 'Other'] ??= { checks: 0, passed: 0, issues: [] as any[] })
+    const c = (byCategory[i.category || 'Other'] ??= { checks: 0, passed: 0, issues: [] as any[], items: [] as any[] })
     c.checks++
+    if (all) c.items.push(clean({ item: i.label, rating: i.rating, notes: i.notes }))
     if (i.rating === 1) c.passed++
     else c.issues.push(clean({ item: i.label, rating: i.rating, notes: i.notes, fixedOrReplaced: i.fixedOrReplaced }))
   }

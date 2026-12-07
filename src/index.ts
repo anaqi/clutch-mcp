@@ -46,10 +46,13 @@ server.registerTool(
   {
     title: 'Get a vehicle inspection report',
     description: 'The 210-point inspection report for one car, grouped by category: how many checks, how many passed, and every item that did not (with notes and whether it was fixed or replaced).',
-    inputSchema: { id: z.number().int().positive().describe('Clutch vehicle id') },
+    inputSchema: {
+      id: z.number().int().positive().describe('Clutch vehicle id'),
+      all: z.boolean().optional().describe('List every check with its rating, not just the ones that did not pass'),
+    },
     annotations: readOnly,
   },
-  async ({ id }) => run(() => getInspection(id))
+  async ({ id, all }) => run(() => getInspection(id, all))
 )
 
 server.registerTool(

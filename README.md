@@ -28,7 +28,10 @@ Full reference for AI assistants: [docs/TOOLS.md](docs/TOOLS.md).
 | `list_newest(limit?, page?)` | Newest listings first, same order as the site's newest-first shop page |
 | `search(make?, model?, ...)` | Filtered listings (make, model, text, year, price, mileage, body style, fuel, sort) |
 
-Signed-in account tools are listed in the tool guide.
+| `get_trade_in_credit()` | Trade-in credit, expiry and breakdown (market value, fee, tax savings) |
+| `get_checkout_state(vehicleId)` | Checkout started or not, step, hold (held for you, until when), deposit/payment fields |
+| `list_saved_cars()` | Saved cars with price drops, saved searches, alert settings |
+| `get_order_status()` | Orders and delivery/pickup status once a purchase is made |
 
 ## Run with Docker
 

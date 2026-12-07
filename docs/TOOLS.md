@@ -18,7 +18,7 @@ Returns `id, vin, year, make, model, trim, status, buyable, price, wasPrice, adm
 
 ## `get_inspection_report`
 
-Input: `id`. Returns `totalChecks, passed, categories{<name>: {checks, passed, issues[]}}, damagePhotos[]`.
+Input: `id`, `all` (optional: list every check). Returns `totalChecks, passed, categories{<name>: {checks, passed, issues[], items[] when all}}, damagePhotos[]`. Categories include Body, Engine, Suspension, Steering, Lights, Underbody, Tires & Brakes and the road tests. Ratings and notes only: Clutch shows no underbody photos or measurements, even when signed in.
 
 ## `list_newest`
 
@@ -28,3 +28,20 @@ Input: `limit` (1-32), `page` (1+). Newest first (the site's newest-first order)
 
 Input: `make, model, text, yearMin, yearMax, priceMin, priceMax, mileageMax, bodyStyle, fuelType, availableOnly, sort (newest|price_low|price_high|mileage_low|mileage_high), page, limit`.
 Returns `total`, `pages`, and items as above.
+
+## Account tools (need the signed-in session)
+
+### `get_trade_in_credit`
+No input. Returns the account's trade-in appraisal(s): `reference, state, expired, expiresAt, vehicle{year, make, model, series, mileage, condition}, credit, breakdown{marketValue, serviceFee, taxSavings, lienAmount, vehicleEquity}`. `credit` is what Clutch will credit; `expiresAt` is when the offer lapses. `found:false` when there is no trade-in.
+
+### `get_checkout_state`
+Input: `vehicleId`. Returns `status`, `heldForYou`, `holdSecondsRemaining`, `heldUntil`, `heldByAnotherBuyer`, and `checkoutStarted`. When a checkout exists for that car it adds `checkoutId`, `step`, `state` and `fields` (any step, deposit, payment and expiry values Clutch reports). Looks only; it never starts a checkout.
+
+### `list_saved_cars`
+No input. Returns `saved[]` (id, vin, price, wasPrice, priceDrop, priceChangedAt, status, buyable), `savedIdsNotShown` (saved but no longer listed, usually sold or removed), `savedSearches[]` (name, emailFrequency, filters), `alertSettings`. Clutch's price-drop emails cannot be read; use `priceDrop` and `priceChangedAt`.
+
+### `get_order_status`
+No input. Orders with status, delivery or pickup details and open tasks. Empty until a purchase is completed. Personal details are removed.
+
+### Not available
+Clutch has no account message inbox (replies from staff arrive by email or SMS), so there is no messages tool. Price history is limited to the current price and the previous one (`price`, `wasPrice`, `priceChangedAt`, `firstPricedAt`).
