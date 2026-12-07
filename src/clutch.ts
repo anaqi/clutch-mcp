@@ -175,6 +175,73 @@ export async function searchVehicles(o: SearchOpts = {}) {
   }
 }
 
+// ---- newest listings incl. reserved cars ----------------------------------------------------------------------------
+//
+// The site's list is ordered in blocks: all available cars (newest first), then coming-soon cars, then reserved cars
+// (each block newest first). A reserved car therefore drops out of the newest pages the moment it is reserved, and is
+// only found deep in the list. This reads the reserved block directly.
+
+const rank = (v: any) => (v.websiteState === 'SALE_PENDING' ? 2 : v.websiteState === 'COMING_SOON' || v.forceComingSoon ? 1 : 0)
+let reservedStart: { page: number; at: number } | null = null
+
+async function listPage(locId: string, page: number, extra = '') {
+  const b = await get(`/vehicles/locations/${locId}?sortField=createdAt&sortDirection=DESC&page=${page}${extra}`)
+  return b as { vehicles: any[]; totalCount: number; totalPages: number }
+}
+
+/** Newest reserved cars (newest first). Finds the start of the reserved block by bisection, then reads forward. */
+async function newestReserved(locId: string, limit: number): Promise<any[]> {
+  const first = await listPage(locId, 0)
+  const last = first.totalPages - 1
+  const find = async () => {
+    let lo = 0
+    let hi = last
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1
+      const pg = await listPage(locId, mid)
+      if (pg.vehicles.length && rank(pg.vehicles[0]) >= 2) hi = mid
+      else lo = mid + 1
+    }
+    return Math.max(0, lo - 1) // the block may begin inside the page before
+  }
+  const read = async (start: number) => {
+    const out: any[] = []
+    for (let p = start; p <= last && out.length < limit; p++) {
+      const pg = await listPage(locId, p)
+      let sawReserved = false
+      for (const v of pg.vehicles) {
+        if (v.websiteState === 'SALE_PENDING') {
+          sawReserved = true
+          out.push(v)
+        }
+      }
+      if (!sawReserved && out.length) break
+    }
+    return out
+  }
+  if (reservedStart && Date.now() - reservedStart.at < 15 * 60 * 1000) {
+    const out = await read(reservedStart.page)
+    if (out.length) return out.slice(0, limit)
+  }
+  const start = await find()
+  reservedStart = { page: start, at: Date.now() }
+  return (await read(start)).slice(0, limit)
+}
+
+export type Include = 'available' | 'with_reserved' | 'reserved_only'
+
+export async function listNewest(o: { limit?: number; page?: number; include?: Include } = {}) {
+  const loc = await shopLocation()
+  const limit = Math.min(Math.max(o.limit ?? 32, 1), 32)
+  const include = o.include ?? 'available'
+  if (include === 'available') return searchVehicles({ limit, page: o.page, sort: 'newest', availableOnly: true })
+  const reserved = (await newestReserved(loc.id, limit)).map(v => listItem(v, loc.provinceId))
+  if (include === 'reserved_only') return { location: loc.name, include, count: reserved.length, items: reserved }
+  const avail = await searchVehicles({ limit, page: 1, sort: 'newest', availableOnly: true })
+  const merged = [...avail.items, ...reserved].sort((a: any, b: any) => b.id - a.id).slice(0, limit)
+  return { location: loc.name, include, count: merged.length, items: merged, note: 'Merged newest-first by vehicle id; paging is not available with include.' }
+}
+
 // ---- vehicle detail -------------------------------------------------------------------------------------------------
 
 function photosOf(d: any) {

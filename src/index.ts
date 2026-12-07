@@ -4,7 +4,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod'
 import { SessionError, shutdown } from './browser.js'
-import { getCheckoutState, getInspection, getOrderStatus, getTradeInCredit, getVehicle, listSavedCars, searchVehicles } from './clutch.js'
+import { listNewest, getCheckoutState, getInspection, getOrderStatus, getTradeInCredit, getVehicle, listSavedCars, searchVehicles } from './clutch.js'
 
 const server = new McpServer({ name: 'clutch', version: '0.1.0' })
 
@@ -60,15 +60,19 @@ server.registerTool(
   {
     title: 'Newest Clutch listings',
     description:
-      'The newest listings first, in the same order as the site\'s newest-first shop page (your nearest shop location). Each item: id, year/make/model/trim, ' +
-      'price, wasPrice, mileage, status, priceChangedAt / firstPricedAt (the site exposes no listing time). Up to 32 per page.',
+      'The newest available listings first, in the same order as the site\'s newest-first shop page (your nearest shop location). Each item: id, year/make/model/trim, ' +
+      'price, wasPrice, mileage, status, priceChangedAt / firstPricedAt (the site exposes no listing time). Up to 32 per page. ' +
+      'Clutch moves a car out of the newest pages the moment it is reserved, so a reservation looks like a disappearance. ' +
+      'Set include="with_reserved" to also see newly reserved cars (status "reserved") merged in newest-first, or "reserved_only" for just those. ' +
+      'Paging is not available with include.',
     inputSchema: {
       limit: z.number().int().min(1).max(32).optional().describe('How many to return (default 32)'),
-      page: z.number().int().min(1).optional().describe('Page of 32, starting at 1'),
+      page: z.number().int().min(1).optional().describe('Page of 32, starting at 1 (not with include)'),
+      include: z.enum(['available', 'with_reserved', 'reserved_only']).optional().describe('Default "available"'),
     },
     annotations: readOnly,
   },
-  async ({ limit, page }) => run(() => searchVehicles({ limit, page, sort: 'newest' }))
+  async ({ limit, page, include }) => run(() => listNewest({ limit, page, include }))
 )
 
 server.registerTool(
@@ -77,7 +81,7 @@ server.registerTool(
     title: 'Search Clutch listings',
     description:
       'Search the shop with filters; same fields as list_newest. Make/model are names as shown on the site (e.g. make "Infiniti", model "QX60"). ' +
-      'Returns total matches and the page. Sorted newest first unless sort is given.',
+      'Returns total matches and the page. Unlike list_newest this includes reserved and coming-soon cars (marked in status) unless availableOnly is set; available cars come first, then coming soon, then reserved, each newest first.',
     inputSchema: {
       make: z.string().optional(),
       model: z.string().optional(),

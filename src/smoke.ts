@@ -4,7 +4,7 @@
 //   npm run smoke -- newest [limit]
 //   npm run smoke -- search make=Infiniti model=QX60 ...
 import { apiGet, shutdown } from './browser.js'
-import { getCheckoutState, getOrderStatus, getTradeInCredit, getVehicle, listSavedCars, searchVehicles, type SearchOpts } from './clutch.js'
+import { listNewest, getCheckoutState, getOrderStatus, getTradeInCredit, getVehicle, listSavedCars, searchVehicles, type SearchOpts } from './clutch.js'
 
 const [cmd, ...rest] = process.argv.slice(2)
 const max = Number(process.env.SMOKE_MAX ?? 8000)
@@ -19,7 +19,7 @@ try {
   else if (cmd === 'checkout') show(await getCheckoutState(Number(rest[0])))
   else if (cmd === 'saved') show(await listSavedCars())
   else if (cmd === 'orders') show(await getOrderStatus())
-  else if (cmd === 'newest') show(await searchVehicles({ limit: Number(rest[0] || 5) }))
+  else if (cmd === 'newest') show(await listNewest({ limit: Number(rest[0] || 5), include: (rest[1] as any) || 'available' }))
   else if (cmd === 'search') {
     const o: Record<string, any> = {}
     for (const kv of rest) {

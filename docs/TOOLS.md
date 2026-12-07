@@ -22,12 +22,13 @@ Input: `id`, `all` (optional: list every check). Returns `totalChecks, passed, c
 
 ## `list_newest`
 
-Input: `limit` (1-32), `page` (1+). Newest first (the site's newest-first order). Items: `id, year, make, model, trim, price, wasPrice, mileage, status, buyable, priceChangedAt, firstPricedAt, photo, url`.
+Input: `limit` (1-32), `page` (1+), `include` (`available` default, `with_reserved`, `reserved_only`). Newest available first (the site's newest-first order). Items: `id, year, make, model, trim, price, wasPrice, mileage, status, buyable, priceChangedAt, firstPricedAt, photo, url`.
+**Reservations:** Clutch moves a car out of the newest pages the moment it is reserved, so a reservation looks like a disappearance. `include="with_reserved"` merges the newest reserved cars (`status:"reserved"`) back in, newest first; `reserved_only` returns just those. Paging is not available with `include`. To check one car, `get_vehicle` is the authority.
 
 ## `search`
 
 Input: `make, model, text, yearMin, yearMax, priceMin, priceMax, mileageMax, bodyStyle, fuelType, availableOnly, sort (newest|price_low|price_high|mileage_low|mileage_high), page, limit`.
-Returns `total`, `pages`, and items as above.
+Returns `total`, `pages`, and items as above. Unlike `list_newest`, `search` includes reserved and coming-soon cars (see `status`) unless `availableOnly` is set. Order: available first, then coming soon, then reserved, each newest first.
 
 ## Account tools (need the signed-in session)
 
