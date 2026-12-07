@@ -27,6 +27,7 @@ Full reference for AI assistants: [docs/TOOLS.md](docs/TOOLS.md).
 | `get_inspection_report(id, all?)` | The 210-point inspection grouped by category, with every item that did not pass (`all` lists every check) |
 | `list_newest(limit?, page?, include?)` | Newest listings first, same order as the site's newest-first shop page; `include=with_reserved` also shows newly reserved cars (Clutch drops a car from the newest pages once it is reserved) |
 | `search(make?, model?, ...)` | Filtered listings (make, model, text, year, price, mileage, body style, fuel, sort) |
+| `list_coming_soon(changesOnly?)` | Every coming-soon car in one call, read signed out; `changesOnly` returns only what changed since the last call (left, added, photo changes) |
 | `get_trade_in_credit()` | Trade-in credit, expiry and breakdown (market value, fee, tax savings) |
 | `get_checkout_state(vehicleId)` | Checkout started or not, step, hold (held for you, until when), deposit/payment fields |
 | `list_saved_cars()` | Saved cars with price drops, saved searches, alert settings |
@@ -60,6 +61,9 @@ login step again. One lookup from the command line: `docker run --rm --init --sh
 | `CLUTCH_LOCATION` | account's nearest | Shop location (name) used for search and prices |
 | `CHROME_PATH` | auto-detect (`/usr/local/bin/chrome` in Docker) | Chrome binary |
 | `BROWSER_IDLE_CLOSE_MS` | `900000` | Close Chrome after this idle time; `0` keeps it open |
+| `CLUTCH_DATA_DIR` | profile dir | Where the coming-soon baseline is saved |
+| `CLUTCH_SWEEP_WINDOW` | unset (any time) | Hours the coming-soon sweep may run, e.g. `07:00-23:30` |
+| `CLUTCH_SWEEP_TZ` | `TZ` or `America/Toronto` | Time zone for the window |
 | `CLUTCH_DEBUG_DIR` | unset | Save failed API responses (may contain account details) |
 
 ## Notes

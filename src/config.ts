@@ -20,3 +20,10 @@ export const NAV_TIMEOUT_MS = Number(process.env.CLUTCH_NAV_TIMEOUT_MS ?? 45000)
 
 /** When set, failed API responses are saved here for debugging. They can contain account details. */
 export const DEBUG_DIR = process.env.CLUTCH_DEBUG_DIR || ''
+
+/** Where the coming-soon baseline is kept (defaults to the profile directory, so it survives restarts). */
+export const DATA_DIR = path.resolve(process.env.CLUTCH_DATA_DIR || PROFILE_DIR)
+
+/** Optional hours during which the coming-soon sweep may run, e.g. "07:00-23:30" in SWEEP_TZ. Empty = any time. */
+export const SWEEP_WINDOW = process.env.CLUTCH_SWEEP_WINDOW || ''
+export const SWEEP_TZ = process.env.CLUTCH_SWEEP_TZ || process.env.TZ || 'America/Toronto'

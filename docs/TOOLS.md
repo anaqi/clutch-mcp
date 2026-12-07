@@ -6,7 +6,7 @@ For AI assistants using this server. All tools are **read-only** GETs made from 
 
 - Identify a car by its **VIN** (`get_vehicle.vin`): it is the only reliable key. A re-listing is confirmed only by an exact VIN match; the vehicle id changes.
 - `status` is as the signed-in account sees it, which can differ from a logged-out view. `reserved_for_you` means the car is held for this account.
-- Calls are light (1-3 requests). Do not poll faster than every few minutes.
+- Calls are light (1-3 requests), except `list_coming_soon` (about 60; at most hourly). Do not poll faster than every few minutes.
 - If a tool says `Not signed in`, tell the person; do not retry. Only a person can sign in again.
 - A field that is absent was not in Clutch's response.
 
@@ -29,6 +29,25 @@ Input: `limit` (1-32), `page` (1+), `include` (`available` default, `with_reserv
 
 Input: `make, model, text, yearMin, yearMax, priceMin, priceMax, mileageMax, bodyStyle, fuelType, availableOnly, sort (newest|price_low|price_high|mileage_low|mileage_high), page, limit`.
 Returns `total`, `pages`, and items as above. Unlike `list_newest`, `search` includes reserved and coming-soon cars (see `status`) unless `availableOnly` is set. Order: available first, then coming soon, then reserved, each newest first.
+
+## `list_coming_soon`
+
+Every "coming soon" car (about 1,700) in one call, no paging. Read in a signed-out browser context, so it works without a session and is not tied to the account. Takes 10-30 s and about 60 requests; results are reused for 10 minutes. Meant to be called at most hourly.
+
+Input: `changesOnly` (boolean, default false).
+
+**`changesOnly: true`** (routine checks). The server keeps a baseline (saved on disk) and returns what changed since the previous `changesOnly` call:
+`{mode:"changes", since, sweptAt, count, left[], added[], photoChanged[]}`.
+- `left[]`: cars no longer coming soon, each with `nowStatus` (`available`, `reserved`, `sold`, `unavailable`, `removed`, or `unchecked`). This is the signed-out view: confirm with `get_vehicle` before acting on it.
+- `added[]`: newly coming soon. `photoChanged[]`: `realPhotos` flipped (`realPhotosBefore` shows the old value).
+- First call (or lost baseline): `{baselineBuilt:true, count}` only.
+- Each change is reported once. If a response is lost, take a full list and compare.
+
+**Full list** (default): `{mode:"full", sweptAt, count, status:"coming_soon", buyable:false, columns:[...], rows:[[...]]}`. Columns: `id, year, make, model, trim, price, wasPrice, mileage, realPhotos, firstPricedAt`. Newest first by `firstPricedAt`. About 150 KB: parse it with a script, do not read it into a model context. It does not change the saved baseline.
+
+**Errors, never partial lists:** a failed page, an unreached end of block, or a count more than 15% under the baseline is an error and the baseline is untouched. A configured run window also returns an error outside it.
+
+**Blind spot:** a car that becomes coming soon and then available between two calls is never seen.
 
 ## Account tools (need the signed-in session)
 

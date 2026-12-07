@@ -4,6 +4,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod'
 import { SessionError, shutdown } from './browser.js'
+import { listComingSoon } from './comingSoon.js'
 import { listNewest, getCheckoutState, getInspection, getOrderStatus, getTradeInCredit, getVehicle, listSavedCars, searchVehicles } from './clutch.js'
 
 const server = new McpServer({ name: 'clutch', version: '0.1.0' })
@@ -150,6 +151,30 @@ server.registerTool(
     annotations: readOnly,
   },
   async () => run(() => getOrderStatus())
+)
+
+server.registerTool(
+  'list_coming_soon',
+  {
+    title: 'Every coming-soon car',
+    description:
+      'ALL "coming soon" cars on Clutch in one call (about 1,700; no paging), read signed out so it works without a session and stays off the account. ' +
+      'Takes about 10-30 seconds. changesOnly=true (use this for routine checks) returns only what changed since the last changesOnly call: ' +
+      'left (cars no longer coming soon, each with nowStatus as seen signed out - confirm with get_vehicle), added, and photoChanged. ' +
+      'The first changesOnly call just builds the baseline. Without changesOnly it returns the full list as columns + rows (about 130 KB: only for scripts or rebuilding a baseline; it does not change the saved baseline). ' +
+      'A failed or implausible read is an error, never a partial list.',
+    inputSchema: { changesOnly: z.boolean().optional().describe('Return only changes since the last changesOnly call (default false = full list)') },
+    annotations: { ...readOnly, idempotentHint: false },
+  },
+  async ({ changesOnly }) => {
+    try {
+      // compact on purpose: indentation would multiply the size of ~1,700 rows
+      return { content: [{ type: 'text' as const, text: JSON.stringify(await listComingSoon({ changesOnly })) }] }
+    } catch (e) {
+      console.error('[clutch]', e)
+      return fail(e)
+    }
+  }
 )
 
 for (const sig of ['SIGINT', 'SIGTERM'] as const) {

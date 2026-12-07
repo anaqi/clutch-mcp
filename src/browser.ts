@@ -230,6 +230,49 @@ export async function apiGet(apiPath: string, opts: { auth?: boolean } = {}): Pr
   return res
 }
 
+/**
+ * Run fn with a throwaway, signed-OUT browser context (no account cookies at all). Used for bulk public sweeps, so
+ * they are never tied to the account. GET only, like apiGet.
+ */
+export async function withPublicSession<T>(fn: (get: (apiPath: string) => Promise<ApiResult>) => Promise<T>): Promise<T> {
+  const browser = await getBrowser()
+  const context = await browser.createBrowserContext()
+  try {
+    const page = await context.newPage()
+    page.setDefaultNavigationTimeout(NAV_TIMEOUT_MS)
+    const load = async () => {
+      await page.goto(`${SITE}/`, { waitUntil: 'domcontentloaded' })
+      await new Promise(r => setTimeout(r, 2500))
+    }
+    await load()
+    const once = (apiPath: string): Promise<ApiResult> =>
+      page.evaluate(
+        async (url: string) => {
+          const r = await fetch(url, { method: 'GET', credentials: 'include', headers: { 'x-clutch-csrf': '1', accept: 'application/json' } })
+          const text = await r.text()
+          let body: any = text
+          try {
+            body = text ? JSON.parse(text) : null
+          } catch {}
+          return { status: r.status, body }
+        },
+        `${API}${apiPath}`
+      )
+    return await fn(async apiPath => {
+      lastUsed = Date.now()
+      let res = await once(apiPath)
+      if (res.status === 202) {
+        await load()
+        res = await once(apiPath)
+      }
+      lastUsed = Date.now()
+      return res
+    })
+  } finally {
+    await context.close().catch(() => {})
+  }
+}
+
 export async function shutdown() {
   if (idleTimer) clearInterval(idleTimer)
   await closeShared('shutdown')

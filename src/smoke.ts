@@ -4,6 +4,7 @@
 //   npm run smoke -- newest [limit]
 //   npm run smoke -- search make=Infiniti model=QX60 ...
 import { apiGet, shutdown } from './browser.js'
+import { listComingSoon } from './comingSoon.js'
 import { listNewest, getCheckoutState, getOrderStatus, getTradeInCredit, getVehicle, listSavedCars, searchVehicles, type SearchOpts } from './clutch.js'
 
 const [cmd, ...rest] = process.argv.slice(2)
@@ -15,6 +16,7 @@ try {
     console.log(r.status)
     show(r.body)
   } else if (cmd === 'vehicle') show(await getVehicle(Number(rest[0]), { inspection: rest[1] === 'inspection' }))
+  else if (cmd === 'comingsoon') console.log(JSON.stringify(await listComingSoon({ changesOnly: rest[0] === 'changes' })))
   else if (cmd === 'tradein') show(await getTradeInCredit())
   else if (cmd === 'checkout') show(await getCheckoutState(Number(rest[0])))
   else if (cmd === 'saved') show(await listSavedCars())
