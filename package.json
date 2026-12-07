@@ -1,0 +1,25 @@
+{
+  "name": "clutch-mcp",
+  "version": "0.1.0",
+  "description": "Read-only MCP server for Clutch.ca: vehicles, search and your account (saved cars, checkout, orders) through a real, persistent signed-in Chrome session",
+  "license": "MIT",
+  "type": "module",
+  "bin": { "clutch-mcp": "build/index.js" },
+  "files": ["build"],
+  "scripts": {
+    "build": "tsc",
+    "start": "node build/index.js",
+    "login": "node build/login.js",
+    "smoke": "node build/smoke.js"
+  },
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "rebrowser-puppeteer-core": "^25.16.0",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.7.2"
+  }
+}

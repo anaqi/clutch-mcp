@@ -1,0 +1,194 @@
+// One long-lived Chrome on a persistent profile with ONE tab kept on clutch.ca.
+//
+// Why this shape:
+// - The signed-in session lives in the profile. Requests are made from inside the clutch.ca page, so the site's own
+//   cookies, CSRF header and token refresh apply; the server never reads, stores or returns a credential.
+// - rebrowser-puppeteer-core removes the CDP "Runtime.enable" leak that bot checks look for.
+// - Chrome is closed after a quiet period and relaunched on demand with the same profile.
+
+import './env.js' // sets the rebrowser patch mode before the library loads
+import fs from 'fs'
+import path from 'path'
+import puppeteer, { type Browser, type Page } from 'rebrowser-puppeteer-core'
+import { API, CHROME_PATH, DEBUG_DIR, HEADLESS, IDLE_CLOSE_MS, NAV_TIMEOUT_MS, PROFILE_DIR, SITE } from './config.js'
+
+export class SessionError extends Error {
+  constructor(detail: string) {
+    super(
+      `Not signed in to Clutch (${detail}). The saved session has expired or was never created. ` +
+        'Sign in once in the visible login browser, then retry. This server never signs in by itself.'
+    )
+    this.name = 'SessionError'
+  }
+}
+
+let shared: Promise<Browser> | null = null
+let closing: Promise<void> | null = null
+let home: Promise<Page> | null = null
+let lastUsed = Date.now()
+let idleTimer: NodeJS.Timeout | null = null
+const log = (m: string) => console.error(`[clutch] ${m}`)
+
+function findChrome(): string {
+  if (CHROME_PATH) return CHROME_PATH
+  const candidates = [
+    '/usr/bin/google-chrome',
+    '/usr/bin/google-chrome-stable',
+    '/usr/bin/chromium',
+    '/usr/bin/chromium-browser',
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+    'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+  ]
+  const found = candidates.find(p => fs.existsSync(p))
+  if (!found) throw new Error('Chrome not found. Set CHROME_PATH to a Chrome or Chromium binary.')
+  return found
+}
+
+export async function launchBrowser(): Promise<Browser> {
+  fs.mkdirSync(PROFILE_DIR, { recursive: true, mode: 0o700 })
+  for (const f of ['SingletonLock', 'SingletonSocket', 'SingletonCookie']) {
+    try {
+      fs.rmSync(path.join(PROFILE_DIR, f), { force: true })
+    } catch {}
+  }
+  const browser = await puppeteer.launch({
+    headless: HEADLESS,
+    executablePath: findChrome(),
+    userDataDir: PROFILE_DIR,
+    defaultViewport: null,
+    args: ['--no-sandbox', '--disable-blink-features=AutomationControlled', '--password-store=basic', '--window-size=1366,900'],
+    ignoreDefaultArgs: ['--enable-automation'],
+  })
+  browser.on('disconnected', () => {
+    if (closing) return
+    shared = null
+    home = null
+    log('Chrome disconnected; it will relaunch on the next request')
+  })
+  return browser
+}
+
+async function closeShared(reason: string) {
+  const pending = shared
+  if (!pending) return
+  shared = null
+  home = null
+  closing = (async () => {
+    try {
+      await (await pending).close() // graceful, so cookies are written to the profile
+      log(`Closed Chrome (${reason})`)
+    } catch (e: any) {
+      log(`Closing Chrome failed: ${e?.message || e}`)
+    } finally {
+      closing = null
+    }
+  })()
+  await closing
+}
+
+function watchIdle() {
+  if (idleTimer || !(IDLE_CLOSE_MS > 0)) return
+  idleTimer = setInterval(() => {
+    if (!shared || closing) return
+    const idle = Date.now() - lastUsed
+    if (idle >= IDLE_CLOSE_MS) void closeShared(`idle ${Math.round(idle / 60000)} min`)
+  }, Math.min(60 * 1000, IDLE_CLOSE_MS))
+  idleTimer.unref()
+}
+
+export async function getBrowser(): Promise<Browser> {
+  lastUsed = Date.now()
+  while (closing) await closing // never start a second Chrome on the profile while the last one closes
+  if (!shared) {
+    shared = launchBrowser().catch(e => {
+      shared = null
+      throw e
+    })
+    watchIdle()
+  }
+  return shared
+}
+
+/** The long-lived tab on clutch.ca that requests are made from. */
+async function homePage(): Promise<Page> {
+  const browser = await getBrowser()
+  if (!home) {
+    home = (async () => {
+      const page = await browser.newPage()
+      page.setDefaultNavigationTimeout(NAV_TIMEOUT_MS)
+      await page.goto(`${SITE}/`, { waitUntil: 'domcontentloaded' })
+      await new Promise(r => setTimeout(r, 2500)) // let the site's own startup (token refresh) run
+      return page
+    })().catch(e => {
+      home = null
+      throw e
+    })
+  }
+  const page = await home
+  if (page.isClosed()) {
+    home = null
+    return homePage()
+  }
+  return page
+}
+
+async function reloadHome() {
+  const page = await homePage()
+  await page.goto(`${SITE}/`, { waitUntil: 'domcontentloaded' }).catch(() => {})
+  await new Promise(r => setTimeout(r, 3500))
+}
+
+export interface ApiResult {
+  status: number
+  body: any
+}
+
+/**
+ * GET an API path (e.g. "/users/me") from inside the clutch.ca page. GET only: this server is read-only by design.
+ * On a 401 the page is reloaded once so the site refreshes its own tokens, then the request is retried.
+ */
+export async function apiGet(apiPath: string, opts: { auth?: boolean } = {}): Promise<ApiResult> {
+  if (!apiPath.startsWith('/')) throw new Error('apiGet path must start with /')
+  const once = async (): Promise<ApiResult> => {
+    const page = await homePage()
+    lastUsed = Date.now()
+    return page.evaluate(
+      async (url: string) => {
+        const r = await fetch(url, { method: 'GET', credentials: 'include', headers: { 'x-clutch-csrf': '1', accept: 'application/json' } })
+        const text = await r.text()
+        let body: any = text
+        try {
+          body = text ? JSON.parse(text) : null
+        } catch {}
+        return { status: r.status, body }
+      },
+      `${API}${apiPath}`
+    )
+  }
+  let res = await once()
+  if (res.status === 202) {
+    // The API sometimes answers 202 with an empty body while it warms; one short retry.
+    await new Promise(r => setTimeout(r, 700))
+    res = await once()
+  }
+  if (res.status === 401 && opts.auth !== false) {
+    await reloadHome()
+    res = await once()
+  }
+  lastUsed = Date.now()
+  return res
+}
+
+export async function shutdown() {
+  if (idleTimer) clearInterval(idleTimer)
+  await closeShared('shutdown')
+}
+
+export async function saveDebug(label: string, data: unknown) {
+  if (!DEBUG_DIR) return
+  try {
+    fs.mkdirSync(DEBUG_DIR, { recursive: true, mode: 0o700 })
+    const file = path.join(DEBUG_DIR, `${new Date().toISOString().replace(/[:.]/g, '-')}-${label}.json`)
+    fs.writeFileSync(file, JSON.stringify(data, null, 2), { mode: 0o600 })
+  } catch {}
+}
