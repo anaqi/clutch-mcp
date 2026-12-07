@@ -51,11 +51,9 @@ export function shopLocation(): Promise<Loc> {
       if (!hit) throw new Error(`No Clutch location matches "${want}"`)
       return hit
     }
-    try {
-      const me = await get('/users/me', { auth: false })
-      const near = list.find(l => l.id === me?.preferredLocation?.closestLocationId)
-      if (near) return near
-    } catch {}
+    const me = await get('/users/me')
+    const near = list.find(l => l.id === me?.preferredLocation?.closestLocationId)
+    if (near) return near
     return list.find(l => l.provinceId === 'ON') || list[0]
   })().catch(e => {
     chosen = null

@@ -49,7 +49,7 @@ docker run -d --name clutch-mcp --init --shm-size=1g -p 127.0.0.1:3000:3000 -v c
 stdio: `docker run -i --rm --init --shm-size=1g -v clutch-profile:/profile clutch-mcp`
 
 There is **no authentication** on the HTTP endpoint: keep it on localhost or behind your own auth.
-The server never starts a sign-in by itself. If the session expires, tools say so (`Not signed in`), and you run the
+Clutch's access token lasts about an hour; when it expires the server opens an account page so the website renews it with its own refresh cookie (valid about 30 days). Public lookups check the session first, so a car is never reported from a signed-out view. The server never starts a sign-in by itself. If the session expires, tools say so (`Not signed in`), and you run the
 login step again. One lookup from the command line: `docker run --rm --init --shm-size=1g -v clutch-profile:/profile clutch-mcp smoke vehicle <id>`.
 
 ## Configuration

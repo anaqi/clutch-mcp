@@ -138,6 +138,56 @@ async function reloadHome() {
   await new Promise(r => setTimeout(r, 3500))
 }
 
+// The access token lasts about an hour. The site renews it itself (using its own refresh cookie) when one of ITS
+// requests is refused, so to renew we open an account page and let the site do it. This is not a sign-in.
+let renewing: Promise<boolean> | null = null
+let verifiedAt = 0
+const VERIFY_EVERY_MS = 5 * 60 * 1000
+
+async function meStatus(): Promise<number> {
+  const page = await homePage()
+  return page.evaluate(
+    async (url: string) => (await fetch(url, { credentials: 'include', headers: { 'x-clutch-csrf': '1' } })).status,
+    `${API}/users/me`
+  )
+}
+
+function renewSession(): Promise<boolean> {
+  return (renewing ??= (async () => {
+    const page = await homePage()
+    await page.goto(`${SITE}/my-dashboard/orders`, { waitUntil: 'domcontentloaded' }).catch(() => {})
+    for (let i = 0; i < 24; i++) {
+      await new Promise(r => setTimeout(r, 500))
+      if ((await meStatus().catch(() => 0)) === 200) {
+        await new Promise(r => setTimeout(r, 1000)) // let the new cookies settle
+        log('Session renewed by the site')
+        return true
+      }
+    }
+    return false
+  })().finally(() => {
+    renewing = null
+  }))
+}
+
+/**
+ * Make sure the tab is signed in, renewing if needed. Matters even for public endpoints: an expired session would
+ * silently return the signed-out view of a car, which can show a different status.
+ */
+export async function ensureSession(force = false): Promise<void> {
+  if (!force && Date.now() - verifiedAt < VERIFY_EVERY_MS) return
+  let status = await meStatus()
+  if (status === 202) {
+    await reloadHome()
+    status = await meStatus()
+  }
+  if (status === 401 && !(await renewSession())) {
+    verifiedAt = 0
+    throw new SessionError('/users/me answered 401 and the site could not renew the session')
+  }
+  verifiedAt = Date.now()
+}
+
 export interface ApiResult {
   status: number
   body: any
@@ -145,7 +195,7 @@ export interface ApiResult {
 
 /**
  * GET an API path (e.g. "/users/me") from inside the clutch.ca page. GET only: this server is read-only by design.
- * On a 401 the page is reloaded once so the site refreshes its own tokens, then the request is retried.
+ * The session is checked (and renewed by the site) first; on a 401 it is renewed again and the request retried once.
  */
 export async function apiGet(apiPath: string, opts: { auth?: boolean } = {}): Promise<ApiResult> {
   if (!apiPath.startsWith('/')) throw new Error('apiGet path must start with /')
@@ -165,6 +215,7 @@ export async function apiGet(apiPath: string, opts: { auth?: boolean } = {}): Pr
       `${API}${apiPath}`
     )
   }
+  if (opts.auth !== false) await ensureSession()
   let res = await once()
   if (res.status === 202) {
     // 202 + empty body is the CDN's bot-check answer: the page must (re)load so the browser earns its token.
@@ -172,7 +223,7 @@ export async function apiGet(apiPath: string, opts: { auth?: boolean } = {}): Pr
     res = await once()
   }
   if (res.status === 401 && opts.auth !== false) {
-    await reloadHome()
+    await ensureSession(true)
     res = await once()
   }
   lastUsed = Date.now()
