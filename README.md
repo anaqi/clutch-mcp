@@ -24,14 +24,15 @@ Full reference for AI assistants: [docs/TOOLS.md](docs/TOOLS.md).
 | Tool | What it does |
 |---|---|
 | `get_vehicle(id, inspection?)` | Everything about one car: VIN, price / was-price, status as your account sees it, buyable, mileage, colours, features, warranty, seller notes, photos (and whether they are real), inspection summary |
-| `get_inspection_report(id)` | The 210-point inspection grouped by category, with every item that did not pass |
+| `get_inspection_report(id, all?)` | The 210-point inspection grouped by category, with every item that did not pass (`all` lists every check) |
 | `list_newest(limit?, page?)` | Newest listings first, same order as the site's newest-first shop page |
 | `search(make?, model?, ...)` | Filtered listings (make, model, text, year, price, mileage, body style, fuel, sort) |
-
 | `get_trade_in_credit()` | Trade-in credit, expiry and breakdown (market value, fee, tax savings) |
 | `get_checkout_state(vehicleId)` | Checkout started or not, step, hold (held for you, until when), deposit/payment fields |
 | `list_saved_cars()` | Saved cars with price drops, saved searches, alert settings |
 | `get_order_status()` | Orders and delivery/pickup status once a purchase is made |
+
+Clutch has no account message inbox (staff replies and price-drop alerts go out by email/SMS), so there is no messages tool.
 
 ## Run with Docker
 
