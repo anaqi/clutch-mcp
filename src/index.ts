@@ -32,7 +32,7 @@ server.registerTool(
       'Full detail for one Clutch.ca car, as the signed-in account sees it. Returns VIN (the only reliable way to identify a car), ' +
       'status (available / reserved / reserved_for_you / sold / coming_soon / unavailable) and buyable, price and wasPrice (CAD, before tax), ' +
       'mileage, colours, features, warranty remaining, seller notes (owners, accidents, keys, disclosure), photo count and URLs ' +
-      'and whether they are real photos (photos.real) or a stock photo, and the inspection summary. Pass inspection=true for the full 210-point report.',
+      'and whether they are real photos (photos.real) or a stock photo, views (views today) and hot (true when Clutch shows its "N+ views today" badge: top 10% for views and at least 20), and the inspection summary. Pass inspection=true for the full 210-point report.',
     inputSchema: {
       id: z.number().int().positive().describe('Clutch vehicle id, e.g. 142807 from clutch.ca/vehicles/142807'),
       inspection: z.boolean().optional().describe('Also fetch the full inspection report (one extra call)'),
@@ -62,7 +62,7 @@ server.registerTool(
     title: 'Newest Clutch listings',
     description:
       'The newest available listings first, in the same order as the site\'s newest-first shop page (your nearest shop location). Each item: id, year/make/model/trim, ' +
-      'price, wasPrice, mileage, status, priceChangedAt / firstPricedAt (the site exposes no listing time). Up to 32 per page. ' +
+      'price, wasPrice, mileage, status, views, hot, priceChangedAt / firstPricedAt (the site exposes no listing time). Up to 32 per page. ' +
       'Clutch moves a car out of the newest pages the moment it is reserved, so a reservation looks like a disappearance. ' +
       'Set include="with_reserved" to also see newly reserved cars (status "reserved") merged in newest-first, or "reserved_only" for just those. ' +
       'Paging is not available with include.',

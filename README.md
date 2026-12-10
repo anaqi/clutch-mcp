@@ -23,7 +23,7 @@ Full reference for AI assistants: [docs/TOOLS.md](docs/TOOLS.md).
 
 | Tool | What it does |
 |---|---|
-| `get_vehicle(id, inspection?)` | Everything about one car: VIN, price / was-price, status as your account sees it, buyable, mileage, colours, features, warranty, seller notes, photos (and whether they are real), inspection summary |
+| `get_vehicle(id, inspection?)` | Everything about one car: VIN, price / was-price, status as your account sees it, buyable, mileage, colours, features, warranty, seller notes, photos (and whether they are real), views and the "hot" badge, inspection summary |
 | `get_inspection_report(id, all?)` | The 210-point inspection grouped by category, with every item that did not pass (`all` lists every check) |
 | `list_newest(limit?, page?, include?)` | Newest listings first, same order as the site's newest-first shop page; `include=with_reserved` also shows newly reserved cars (Clutch drops a car from the newest pages once it is reserved) |
 | `search(make?, model?, ...)` | Filtered listings (make, model, text, year, price, mileage, body style, fuel, sort) |

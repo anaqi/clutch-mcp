@@ -92,6 +92,18 @@ function priceFor(v: any, province: string) {
   })
 }
 
+// ---- views ("hot" badge) --------------------------------------------------------------------------------------------
+
+/** Clutch's own rule for the "N+ views today" badge: in the top 10% of listings for views and at least 20 views. */
+export function viewInfo(v: any) {
+  const sum = v?.vehicleViewsDailySummary
+  const count: number | undefined = typeof sum?.count === 'number' ? sum.count : undefined
+  if (count === undefined) return {}
+  const hot = !!sum.aboveP90 && count >= 20
+  const round = count < 20 ? count : count < 100 ? 10 * Math.floor(count / 10) : count < 1000 ? 100 * Math.floor(count / 100) : `${Math.floor(count / 1000)}k`
+  return { views: count, hot, viewsBadge: hot ? `${round}${typeof round === 'number' && count >= 20 ? '+' : ''} views today` : undefined }
+}
+
 // ---- list / search --------------------------------------------------------------------------------------------------
 
 export function listItem(v: any, province: string) {
@@ -111,6 +123,7 @@ export function listItem(v: any, province: string) {
     bodyStyle: v.bodyStyle?.name,
     drivetrain: v.drivetrain?.name,
     fuelType: v.fuelType?.name,
+    ...viewInfo(v),
     photo: v.cardPhotoUrl,
     realPhoto: !v.forceComingSoon && !!v.cardPhoto,
     url: `https://www.clutch.ca/vehicles/${v.id}`,
@@ -339,7 +352,7 @@ export async function getVehicle(id: number, opts: { inspection?: boolean } = {}
       visualInspectionDone: d.inspectionReport?.visualInspectionDone,
       damagePhotoCount: d.inspectionReport?.damagePhotos?.length || undefined,
     }),
-    views: d.vehicleViewsDailySummary?.count,
+    ...viewInfo(d),
     url: `https://www.clutch.ca/vehicles/${d.id}`,
     rawState: clean({
       type: d.type,

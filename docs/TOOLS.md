@@ -14,7 +14,7 @@ For AI assistants using this server. All tools are **read-only** GETs made from 
 
 Input: `id` (number), `inspection` (optional boolean, adds the full report).
 Returns `id, vin, year, make, model, trim, status, buyable, price, wasPrice, adminFee, shippingFee, priceChangedAt, firstPricedAt, taxRate, mileage, exteriorColor, interiorColor, bodyStyle, drivetrain, transmission, engine, fuelType, cylinders, horsepower, seats, location, features[], warranty{description, monthsRemaining, kmRemaining, coverage[]}, sellerNotes{owners, accidents, keys, highlights, accidentDisclosure, activeRecalls, registeredIn, notes, carfaxUrl}, photos{real, count, urls[], stockPhotoOnly}, inspection{...}, rawState{...}, url`.
-`wasPrice` is the previous price when the car was marked down. `photos.real=false` means only a stock photo exists.
+`wasPrice` is the previous price when the car was marked down. `views` is Clutch's views-today count (a snapshot that is not updated live); `hot` is true when Clutch shows its "N+ views today" badge (top 10% of listings for views and at least 20), with the badge text in `viewsBadge`. `photos.real=false` means only a stock photo exists.
 
 ## `get_inspection_report`
 
@@ -22,7 +22,7 @@ Input: `id`, `all` (optional: list every check). Returns `totalChecks, passed, c
 
 ## `list_newest`
 
-Input: `limit` (1-32), `page` (1+), `include` (`available` default, `with_reserved`, `reserved_only`). Newest available first (the site's newest-first order). Items: `id, year, make, model, trim, price, wasPrice, mileage, status, buyable, priceChangedAt, firstPricedAt, photo, url`.
+Input: `limit` (1-32), `page` (1+), `include` (`available` default, `with_reserved`, `reserved_only`). Newest available first (the site's newest-first order). Items: `id, year, make, model, trim, price, wasPrice, mileage, status, buyable, views, hot, viewsBadge, priceChangedAt, firstPricedAt, photo, url`.
 **Reservations:** Clutch moves a car out of the newest pages the moment it is reserved, so a reservation looks like a disappearance. `include="with_reserved"` merges the newest reserved cars (`status:"reserved"`) back in, newest first; `reserved_only` returns just those. Paging is not available with `include`. To check one car, `get_vehicle` is the authority.
 
 ## `search`
