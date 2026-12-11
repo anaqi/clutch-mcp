@@ -350,6 +350,7 @@ export async function getVehicle(id: number, opts: { inspection?: boolean } = {}
       publishedAt: d.inspectionReport?.firstPublishedAt,
       drivingInspectionDone: d.inspectionReport?.drivingInspectionDone,
       visualInspectionDone: d.inspectionReport?.visualInspectionDone,
+      photosUploaded: d.inspectionReport?.photosUploaded,
       damagePhotoCount: d.inspectionReport?.damagePhotos?.length || undefined,
     }),
     ...viewInfo(d),
