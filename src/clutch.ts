@@ -272,6 +272,23 @@ function photosOf(d: any) {
   }
 }
 
+/** A Clutch value that is either a plain string or an object with a name, e.g. tireType "Winter Tires". */
+function nameOf(v: any): string | undefined {
+  if (typeof v === 'string') return v || undefined
+  if (v && typeof v.name === 'string') return v.name || undefined
+  return undefined
+}
+
+/**
+ * Clutch's marketingPriceChange record. It looks like the trigger for Clutch's price-drop emails
+ * (unconfirmed): oldPrice is the price before the latest change, willSendTrigger whether an email is queued.
+ */
+function priceDropSignalOf(m: any) {
+  if (!m || typeof m !== 'object') return undefined
+  const out = clean({ oldPrice: m.oldPrice ?? undefined, willSendTrigger: typeof m.willSendTrigger === 'boolean' ? m.willSendTrigger : undefined })
+  return Object.keys(out).length ? out : undefined
+}
+
 export async function getVehicle(id: number, opts: { inspection?: boolean } = {}) {
   const loc = await shopLocation()
   const d = await get(`/vehicles/${id}`)
@@ -306,12 +323,14 @@ export async function getVehicle(id: number, opts: { inspection?: boolean } = {}
     shippingFee: priceNow?.shippingFee || undefined,
     priceChangedAt: prices.priceChangedAt,
     firstPricedAt: prices.firstPricedAt,
+    priceDropSignal: priceDropSignalOf(d.marketingPriceChange ?? det.marketingPriceChange),
     taxRate: d.taxRate,
     mileage: d.mileage,
     exteriorColor: d.exteriorColor?.name,
     interiorColor: det.interiorColor?.name,
     bodyStyle: d.bodyStyle?.name,
     drivetrain: d.drivetrain?.name,
+    tires: nameOf(d.tireType ?? det.tireType),
     transmission: det.transmissionDetails || d.transmission?.name,
     engine: det.engine,
     fuelType: d.fuelType?.name,
