@@ -80,8 +80,13 @@ export function statusOf(v: any): { status: Status; buyable: boolean; heldForYou
 
 // ---- prices ---------------------------------------------------------------------------------------------------------
 
+/** The price record for one province (Clutch keeps prices, and marketingPriceChange, per province). */
+function priceRecord(v: any, province: string) {
+  return v[`vehiclePrice-${province}`] || (v.vehiclePrices || []).find((p: any) => p.provinceId === province)
+}
+
 function priceFor(v: any, province: string) {
-  const rec = v[`vehiclePrice-${province}`] || (v.vehiclePrices || []).find((p: any) => p.provinceId === province)
+  const rec = priceRecord(v, province)
   if (!rec) return {}
   return clean({
     price: rec.promoPrice ?? rec.price,
@@ -323,7 +328,8 @@ export async function getVehicle(id: number, opts: { inspection?: boolean } = {}
     shippingFee: priceNow?.shippingFee || undefined,
     priceChangedAt: prices.priceChangedAt,
     firstPricedAt: prices.firstPricedAt,
-    priceDropSignal: priceDropSignalOf(d.marketingPriceChange ?? det.marketingPriceChange),
+    // marketingPriceChange lives on each province's price record, not on the vehicle itself.
+    priceDropSignal: priceDropSignalOf(priceRecord(d, loc.provinceId)?.marketingPriceChange ?? d.marketingPriceChange ?? det.marketingPriceChange),
     taxRate: d.taxRate,
     mileage: d.mileage,
     exteriorColor: d.exteriorColor?.name,
