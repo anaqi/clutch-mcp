@@ -162,6 +162,7 @@ server.registerTool(
       'ALL "coming soon" cars on Clutch in one call (about 1,700; no paging), read signed out so it works without a session and stays off the account. ' +
       'Takes about 10-30 seconds. changesOnly=true (use this for routine checks) returns only what changed since the last changesOnly call: ' +
       'left (cars no longer coming soon, each with nowStatus as seen signed out - confirm with get_vehicle), added, and photoChanged. ' +
+      'Every result also has shopTotal and availableCount (Clutch\'s own counts at sweep time; changesOnly adds the previous call\'s values as shopTotalBefore / availableCountBefore). If the list is flat and these have not moved for hours, Clutch\'s data is likely frozen upstream rather than the queue being quiet. ' +
       'The first changesOnly call just builds the baseline. Without changesOnly it returns the full list as columns + rows (about 130 KB: only for scripts or rebuilding a baseline; it does not change the saved baseline). ' +
       'A failed or implausible read is an error, never a partial list.',
     inputSchema: { changesOnly: z.boolean().optional().describe('Return only changes since the last changesOnly call (default false = full list)') },

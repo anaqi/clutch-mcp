@@ -40,13 +40,14 @@ Every "coming soon" car (about 1,700) in one call, no paging. Read in a signed-o
 Input: `changesOnly` (boolean, default false).
 
 **`changesOnly: true`** (routine checks). The server keeps a baseline (saved on disk) and returns what changed since the previous `changesOnly` call:
-`{mode:"changes", since, sweptAt, count, left[], added[], photoChanged[]}`.
+`{mode:"changes", since, sweptAt, count, shopTotal, availableCount, shopTotalBefore, availableCountBefore, left[], added[], photoChanged[]}`.
+- `shopTotal` / `availableCount`: Clutch's own counts at sweep time (every car in the shop list, and available cars only); the `...Before` pair is from the previous `changesOnly` call (absent until a baseline with totals exists). Reservations normally move these through the day, so if the coming-soon list is flat **and** these have not moved for hours, Clutch's data is likely frozen upstream; if they move while nothing is added or left, the queue is genuinely quiet.
 - `left[]`: cars no longer coming soon, each with `nowStatus` (`available`, `reserved`, `sold`, `unavailable`, `removed`, or `unchecked`). This is the signed-out view: confirm with `get_vehicle` before acting on it.
 - `added[]`: newly coming soon. `photoChanged[]`: `realPhotos` flipped (`realPhotosBefore` shows the old value).
-- First call (or lost baseline): `{baselineBuilt:true, count}` only.
+- First call (or lost baseline): `{baselineBuilt:true, count, shopTotal, availableCount}` only.
 - Each change is reported once. If a response is lost, take a full list and compare.
 
-**Full list** (default): `{mode:"full", sweptAt, count, status:"coming_soon", buyable:false, columns:[...], rows:[[...]]}`. Columns: `id, year, make, model, trim, price, wasPrice, mileage, realPhotos, firstPricedAt`. Newest first by `firstPricedAt`. About 150 KB: parse it with a script, do not read it into a model context. It does not change the saved baseline.
+**Full list** (default): `{mode:"full", sweptAt, count, shopTotal, availableCount, status:"coming_soon", buyable:false, columns:[...], rows:[[...]]}`. Columns: `id, year, make, model, trim, price, wasPrice, mileage, realPhotos, firstPricedAt`. Newest first by `firstPricedAt`. About 150 KB: parse it with a script, do not read it into a model context. It does not change the saved baseline.
 
 **Errors, never partial lists:** a failed page, an unreached end of block, or a count more than 15% under the baseline is an error and the baseline is untouched. A configured run window also returns an error outside it.
 

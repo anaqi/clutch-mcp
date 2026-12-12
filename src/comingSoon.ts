@@ -46,7 +46,14 @@ function toRow(v: any, province: string): Row {
   return [v.id, v.year, v.make?.name, v.model?.name, v.trim?.name ?? null, p.promoPrice ?? p.price ?? null, p.promoPrice != null ? p.price : (p.previousPrice ?? null), v.mileage, !!v.cardPhoto, p.createdAt ?? null]
 }
 
-async function sweepOnce(get: Get): Promise<Row[]> {
+/** Clutch's own shop counts at sweep time. If these sit still for hours while reservations normally move them, Clutch's
+ *  data is frozen upstream; if they move while the coming-soon list does not, the queue is genuinely quiet. */
+interface Totals {
+  shopTotal: number
+  availableCount: number
+}
+
+async function sweepOnce(get: Get): Promise<{ rows: Row[]; totals: Totals }> {
   const loc = await location(get)
   const base = `/vehicles/locations/${loc.id}?sortField=createdAt&sortDirection=DESC`
   const first = await body(get, `${base}&page=0`)
@@ -80,12 +87,14 @@ async function sweepOnce(get: Get): Promise<Row[]> {
   if (!ended) throw new Error('Sweep stopped: the end of the coming-soon block was not reached. No partial list is returned.')
   if (!found.size) throw new Error('Sweep found no coming-soon cars, which is not plausible. The list layout may have changed.')
   // Newest first by firstPricedAt, id as the tie-break so the order is stable.
-  return [...found.values()].sort((a, b) => String(b[9]).localeCompare(String(a[9])) || b[0] - a[0])
+  const rows = [...found.values()].sort((a, b) => String(b[9]).localeCompare(String(a[9])) || b[0] - a[0])
+  return { rows, totals: { shopTotal: first.totalCount, availableCount: available } }
 }
 
 interface Baseline {
   sweptAt: string
   rows: Row[]
+  totals?: Totals // absent in baselines saved before totals were recorded
 }
 const file = () => path.join(DATA_DIR, 'coming-soon-baseline.json')
 function loadBaseline(): Baseline | null {
@@ -101,14 +110,14 @@ function saveBaseline(b: Baseline) {
   fs.renameSync(`${file()}.tmp`, file())
 }
 
-let cache: { at: number; rows: Row[]; sweptAt: string } | null = null
+let cache: { at: number; rows: Row[]; totals: Totals; sweptAt: string } | null = null
 
 async function sweep(get: Get, expected?: number) {
   if (cache && Date.now() - cache.at < CACHE_MS) return cache
-  const rows = await sweepOnce(get)
+  const { rows, totals } = await sweepOnce(get)
   if (expected && rows.length < expected * (1 - MAX_DROP))
     throw new Error(`Sweep found ${rows.length} coming-soon cars but ${expected} were expected. Treated as a broken read; nothing was changed.`)
-  return (cache = { at: Date.now(), rows, sweptAt: new Date().toISOString() })
+  return (cache = { at: Date.now(), rows, totals, sweptAt: new Date().toISOString() })
 }
 
 let queue: Promise<unknown> = Promise.resolve()
@@ -131,6 +140,7 @@ export function listComingSoon(o: { changesOnly?: boolean } = {}) {
           mode: 'full',
           sweptAt: now.sweptAt,
           count: now.rows.length,
+          ...now.totals,
           status: 'coming_soon',
           buyable: false,
           columns: COLUMNS,
@@ -138,8 +148,8 @@ export function listComingSoon(o: { changesOnly?: boolean } = {}) {
         }
       }
       if (!baseline) {
-        saveBaseline({ sweptAt: now.sweptAt, rows: now.rows })
-        return { mode: 'changes', baselineBuilt: true, sweptAt: now.sweptAt, count: now.rows.length, note: 'Baseline built. Changes are reported from the next call.' }
+        saveBaseline({ sweptAt: now.sweptAt, rows: now.rows, totals: now.totals })
+        return { mode: 'changes', baselineBuilt: true, sweptAt: now.sweptAt, count: now.rows.length, ...now.totals, note: 'Baseline built. Changes are reported from the next call.' }
       }
 
       const before = new Map(baseline.rows.map(r => [r[0], r]))
@@ -176,12 +186,15 @@ export function listComingSoon(o: { changesOnly?: boolean } = {}) {
         else left.push({ ...asObject(r), nowStatus })
       }
 
-      saveBaseline({ sweptAt: now.sweptAt, rows: [...now.rows, ...stillThere] })
+      saveBaseline({ sweptAt: now.sweptAt, rows: [...now.rows, ...stillThere], totals: now.totals })
       return {
         mode: 'changes',
         since: baseline.sweptAt,
         sweptAt: now.sweptAt,
         count: now.rows.length + stillThere.length,
+        ...now.totals,
+        shopTotalBefore: baseline.totals?.shopTotal,
+        availableCountBefore: baseline.totals?.availableCount,
         left,
         added,
         photoChanged,
