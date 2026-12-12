@@ -10,7 +10,7 @@ import './env.js' // sets the rebrowser patch mode before the library loads
 import fs from 'fs'
 import path from 'path'
 import puppeteer, { type Browser, type Page } from 'rebrowser-puppeteer-core'
-import { API, CHROME_PATH, DEBUG_DIR, HEADLESS, IDLE_CLOSE_MS, NAV_TIMEOUT_MS, PROFILE_DIR, SITE } from './config.js'
+import { API, CHROME_PATH, DATA_DIR, DEBUG_DIR, HEADLESS, IDLE_CLOSE_MS, NAV_TIMEOUT_MS, PROFILE_DIR, SITE } from './config.js'
 
 export class SessionError extends Error {
   constructor(detail: string) {
@@ -188,6 +188,47 @@ export async function ensureSession(force = false): Promise<void> {
   verifiedAt = Date.now()
 }
 
+// ---- usage counter: what we asked Clutch for today, and the last time it said "too many requests" -------------------------
+
+const USAGE_FILE = path.join(DATA_DIR, 'clutch-usage.json')
+interface Usage {
+  days: Record<string, Record<string, number>>
+  lastLimit?: { at: string; code?: string; retryAfterSeconds?: number; path: string }
+}
+let usage: Usage = { days: {} }
+try {
+  usage = JSON.parse(fs.readFileSync(USAGE_FILE, 'utf8'))
+} catch {}
+let usageDirty = false
+const toronto = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Toronto' }).format(new Date())
+const kind = (p: string) => (p.startsWith('/vehicles/locations/') ? 'catalogue' : /^\/vehicles\/\d+/.test(p) ? 'vehicle' : p.startsWith('/users') || p.startsWith('/savedSearch') || p.startsWith('/checkout') || p.startsWith('/orders') ? 'account' : 'other')
+
+export function recordRequest(apiPath: string, status: number, scope: 'session' | 'public' = 'session') {
+  const day = (usage.days[toronto()] ??= {})
+  const key = `${scope}:${kind(apiPath)}`
+  day[key] = (day[key] || 0) + 1
+  if (status === 429) {
+    day[`${scope}:429`] = (day[`${scope}:429`] || 0) + 1
+    usage.lastLimit = { at: new Date().toISOString(), path: apiPath.split('?')[0] }
+  }
+  usageDirty = true
+}
+export function recordLimit(code: string | undefined, retryAfterSeconds: number | undefined) {
+  if (usage.lastLimit) Object.assign(usage.lastLimit, { code, retryAfterSeconds })
+}
+export function getUsage() {
+  const keep = Object.keys(usage.days).sort().slice(-7)
+  return { today: toronto(), days: Object.fromEntries(keep.map(k => [k, usage.days[k]])), lastLimit: usage.lastLimit }
+}
+setInterval(() => {
+  if (!usageDirty) return
+  usageDirty = false
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true, mode: 0o700 })
+    fs.writeFileSync(USAGE_FILE, JSON.stringify(usage), { mode: 0o600 })
+  } catch {}
+}, 30_000).unref()
+
 export interface ApiResult {
   status: number
   body: any
@@ -202,7 +243,7 @@ export async function apiGet(apiPath: string, opts: { auth?: boolean } = {}): Pr
   const once = async (): Promise<ApiResult> => {
     const page = await homePage()
     lastUsed = Date.now()
-    return page.evaluate(
+    const res = await page.evaluate(
       async (url: string) => {
         const r = await fetch(url, { method: 'GET', credentials: 'include', headers: { 'x-clutch-csrf': '1', accept: 'application/json' } })
         const text = await r.text()
@@ -214,6 +255,9 @@ export async function apiGet(apiPath: string, opts: { auth?: boolean } = {}): Pr
       },
       `${API}${apiPath}`
     )
+    recordRequest(apiPath, res.status)
+    if (res.status === 429) recordLimit(res.body?.code, res.body?.retryAfterSeconds)
+    return res
   }
   if (opts.auth !== false) await ensureSession()
   let res = await once()
@@ -265,6 +309,8 @@ export async function withPublicSession<T>(fn: (get: (apiPath: string) => Promis
         await load()
         res = await once(apiPath)
       }
+      recordRequest(apiPath, res.status, 'public')
+      if (res.status === 429) recordLimit(res.body?.code, res.body?.retryAfterSeconds)
       lastUsed = Date.now()
       return res
     })

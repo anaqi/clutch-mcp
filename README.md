@@ -28,6 +28,7 @@ Full reference for AI assistants: [docs/TOOLS.md](docs/TOOLS.md).
 | `list_newest(limit?, page?, include?)` | Newest listings first, same order as the site's newest-first shop page; `include=with_reserved` also shows newly reserved cars (Clutch drops a car from the newest pages once it is reserved) |
 | `search(make?, model?, ...)` | Filtered listings (make, model, text, year, price, mileage, body style, fuel, sort) |
 | `list_coming_soon(changesOnly?)` | Every coming-soon car in one call, read signed out; `changesOnly` returns only what changed since the last call (left, added, photo changes) |
+| `get_usage()` | Requests sent to Clutch per day and the last rate-limit ("too many requests") event |
 | `get_trade_in_credit()` | Trade-in credit, expiry and breakdown (market value, fee, tax savings) |
 | `get_checkout_state(vehicleId)` | Checkout started or not, step, hold (held for you, until when), deposit/payment fields |
 | `list_saved_cars()` | Saved cars with price drops, saved searches, alert settings |

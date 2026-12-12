@@ -49,6 +49,10 @@ Input: `changesOnly` (boolean, default false).
 
 **Blind spot:** a car that becomes coming soon and then available between two calls is never seen.
 
+## `get_usage`
+
+No input, and it makes no request to Clutch. Returns the last 7 days of requests this server sent, per day, split by scope (`session` = the signed-in browser, `public` = the signed-out coming-soon sweeps) and kind (`catalogue` lists, `vehicle`, `account`), plus any `429` count and `lastLimit` (when Clutch last said "too many requests", its code and retry time). Clutch applies a daily catalogue budget and refuses further list requests with a 429 when it is used up: if a tool reports rate-limiting, do not retry; wait for the time it gives. Identical list requests are cached for 5 minutes.
+
 ## Account tools (need the signed-in session)
 
 ### `get_trade_in_credit`

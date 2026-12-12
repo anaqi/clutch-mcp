@@ -3,7 +3,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod'
-import { SessionError, shutdown } from './browser.js'
+import { getUsage, SessionError, shutdown } from './browser.js'
 import { listComingSoon } from './comingSoon.js'
 import { listNewest, getCheckoutState, getInspection, getOrderStatus, getTradeInCredit, getVehicle, listSavedCars, searchVehicles } from './clutch.js'
 
@@ -175,6 +175,18 @@ server.registerTool(
       return fail(e)
     }
   }
+)
+
+server.registerTool(
+  'get_usage',
+  {
+    title: 'Request usage and rate-limit status',
+    description:
+      'How many requests this server has sent to Clutch per day (last 7 days), split by session vs signed-out sweeps and by kind (catalogue lists, single vehicles, account), and the last time Clutch answered "too many requests" with its message and retry time. Makes no request to Clutch.',
+    inputSchema: {},
+    annotations: { ...readOnly, openWorldHint: false },
+  },
+  async () => ok(getUsage())
 )
 
 for (const sig of ['SIGINT', 'SIGTERM'] as const) {

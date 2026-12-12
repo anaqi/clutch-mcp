@@ -9,8 +9,25 @@ export const photoUrl = (id: string) => `${CDN}/${id}.jpg`
 const clean = <T extends Record<string, any>>(o: T): Partial<T> =>
   Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== null && !(Array.isArray(v) && v.length === 0))) as Partial<T>
 
+const listCache = new Map<string, { at: number; body: any }>()
+const LIST_TTL_MS = 5 * 60 * 1000
+
 async function get(path: string, opts: { auth?: boolean } = {}) {
+  const cacheable = path.startsWith('/vehicles/locations/')
+  const hit = cacheable ? listCache.get(path) : undefined
+  if (hit && Date.now() - hit.at < LIST_TTL_MS) return hit.body
+  const body = await getUncached(path, opts)
+  if (cacheable) listCache.set(path, { at: Date.now(), body })
+  return body
+}
+
+async function getUncached(path: string, opts: { auth?: boolean } = {}) {
   const r = await apiGet(path, opts)
+  if (r.status === 429) {
+    const secs = Number(r.body?.retryAfterSeconds)
+    const when = secs ? new Date(Date.now() + secs * 1000).toLocaleString('en-CA', { timeZone: 'America/Toronto', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + ' ET' : 'later'
+    throw new Error(`Clutch is rate-limiting this session (${r.body?.code || '429'}). Do not retry; it should lift about ${when}. Public tools such as list_coming_soon and get_vehicle may still work.`)
+  }
   if (r.status === 401) throw new SessionError(`${path} answered 401`)
   if (r.status === 202) throw new Error(`Clutch's bot check did not clear for ${path}; try again in a moment`)
   if (r.status >= 400 || r.status === 0) {
