@@ -1,6 +1,9 @@
 // Clutch.ca data layer. Everything here is a GET made from inside the signed-in clutch.ca page (see browser.ts).
 // Fields that do not exist in a response are left out, never invented.
-import { apiGet, SessionError } from './browser.js'
+import fs from 'fs'
+import path from 'path'
+import { apiGet, publicGet, SessionError } from './browser.js'
+import { DATA_DIR } from './config.js'
 import { saveDebug } from './browser.js'
 
 const CDN = 'https://fastly.clutch.ca'
@@ -12,17 +15,21 @@ const clean = <T extends Record<string, any>>(o: T): Partial<T> =>
 const listCache = new Map<string, { at: number; body: any }>()
 const LIST_TTL_MS = 5 * 60 * 1000
 
-async function get(path: string, opts: { auth?: boolean } = {}) {
+type Scope = 'public' | 'session'
+
+async function get(path: string, opts: { auth?: boolean; scope?: Scope } = {}) {
+  const scope = opts.scope ?? 'session'
   const cacheable = path.startsWith('/vehicles/locations/')
-  const hit = cacheable ? listCache.get(path) : undefined
+  const key = `${scope}:${path}`
+  const hit = cacheable ? listCache.get(key) : undefined
   if (hit && Date.now() - hit.at < LIST_TTL_MS) return hit.body
   const body = await getUncached(path, opts)
-  if (cacheable) listCache.set(path, { at: Date.now(), body })
+  if (cacheable) listCache.set(key, { at: Date.now(), body })
   return body
 }
 
-async function getUncached(path: string, opts: { auth?: boolean } = {}) {
-  const r = await apiGet(path, opts)
+async function getUncached(path: string, opts: { auth?: boolean; scope?: Scope } = {}) {
+  const r = opts.scope === 'public' ? await publicGet(path) : await apiGet(path, opts)
   if (r.status === 429) {
     const secs = Number(r.body?.retryAfterSeconds)
     const when = secs ? new Date(Date.now() + secs * 1000).toLocaleString('en-CA', { timeZone: 'America/Toronto', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + ' ET' : 'later'
@@ -46,7 +53,7 @@ interface Loc {
 }
 let locs: Promise<Loc[]> | null = null
 const allLocations = () =>
-  (locs ??= get('/locations?view=compact', { auth: false }).then(
+  (locs ??= get('/locations?view=compact', { scope: 'public' }).then(
     b => (b.locations as any[]).map(l => ({ id: l.id, name: l.name, provinceId: l.provinceId })),
     e => {
       locs = null
@@ -68,9 +75,22 @@ export function shopLocation(): Promise<Loc> {
       if (!hit) throw new Error(`No Clutch location matches "${want}"`)
       return hit
     }
-    const me = await get('/users/me')
-    const near = list.find(l => l.id === me?.preferredLocation?.closestLocationId)
-    if (near) return near
+    const file = path.join(DATA_DIR, 'clutch-location.json')
+    try {
+      const saved = JSON.parse(fs.readFileSync(file, 'utf8'))
+      const hit = list.find(l => l.id === saved.id)
+      if (hit) return hit
+    } catch {}
+    try {
+      // first time only: the account's nearest location, remembered so public lookups never need the session
+      const me = await get('/users/me')
+      const near = list.find(l => l.id === me?.preferredLocation?.closestLocationId)
+      if (near) {
+        fs.mkdirSync(DATA_DIR, { recursive: true, mode: 0o700 })
+        fs.writeFileSync(file, JSON.stringify({ id: near.id }), { mode: 0o600 })
+        return near
+      }
+    } catch {}
     return list.find(l => l.provinceId === 'ON') || list[0]
   })().catch(e => {
     chosen = null
@@ -195,7 +215,7 @@ export async function searchVehicles(o: SearchOpts = {}) {
   if (o.bodyStyle) q.append('bodyStyles', o.bodyStyle)
   if (o.fuelType) q.append('fuelTypes', o.fuelType)
   if (o.availableOnly) q.set('availableOnly', 'true')
-  const b = await get(`/vehicles/locations/${loc.id}?${q}`)
+  const b = await get(`/vehicles/locations/${loc.id}?${q}`, { scope: 'public' })
   const limit = Math.min(Math.max(o.limit ?? 32, 1), 32)
   const items = (b.vehicles as any[]).slice(0, limit).map(v => listItem(v, loc.provinceId))
   return {
@@ -218,7 +238,7 @@ const rank = (v: any) => (v.websiteState === 'SALE_PENDING' ? 2 : v.websiteState
 let reservedStart: { page: number; at: number } | null = null
 
 async function listPage(locId: string, page: number, extra = '') {
-  const b = await get(`/vehicles/locations/${locId}?sortField=createdAt&sortDirection=DESC&page=${page}${extra}`)
+  const b = await get(`/vehicles/locations/${locId}?sortField=createdAt&sortDirection=DESC&page=${page}${extra}`, { scope: 'public' })
   return b as { vehicles: any[]; totalCount: number; totalPages: number }
 }
 
@@ -311,15 +331,16 @@ function priceDropSignalOf(m: any) {
   return Object.keys(out).length ? out : undefined
 }
 
-export async function getVehicle(id: number, opts: { inspection?: boolean } = {}) {
+export async function getVehicle(id: number, opts: { inspection?: boolean; asAccount?: boolean } = {}) {
   const loc = await shopLocation()
-  const d = await get(`/vehicles/${id}`)
+  const scope: Scope = opts.asAccount ? 'session' : 'public'
+  const d = await get(`/vehicles/${id}`, { scope })
   const det = d.vehicleDetail || {}
   const st = statusOf(d)
   const prices = priceFor(d, loc.provinceId)
   let priceNow: any = null
   try {
-    priceNow = await get(`/vehicles/${id}/locations/${loc.id}/price`)
+    priceNow = await get(`/vehicles/${id}/locations/${loc.id}/price`, { scope })
   } catch {
     // keep the price from the vehicle record
   }
@@ -335,6 +356,7 @@ export async function getVehicle(id: number, opts: { inspection?: boolean } = {}
     model: d.model?.name,
     trim: d.trim?.name,
     name: d.name,
+    view: opts.asAccount ? 'account' : 'signed_out',
     status: st.status,
     buyable: st.buyable,
     heldForYou: st.heldForYou,
@@ -406,12 +428,12 @@ export async function getVehicle(id: number, opts: { inspection?: boolean } = {}
       hasSession: d.session ? true : undefined,
     }),
   })
-  if (opts.inspection) out.inspectionReport = await getInspection(id).catch((e: any) => ({ error: String(e?.message || e) }))
+  if (opts.inspection) out.inspectionReport = await getInspection(id, false, scope).catch((e: any) => ({ error: String(e?.message || e) }))
   return out
 }
 
-export async function getInspection(id: number, all = false) {
-  const r = await get(`/vehicles/${id}/inspectionReport`)
+export async function getInspection(id: number, all = false, scope: Scope = 'public') {
+  const r = await get(`/vehicles/${id}/inspectionReport`, { scope })
   const items = (r.inspectionReportItems || []) as any[]
   const byCategory: Record<string, any> = {}
   for (const i of items) {

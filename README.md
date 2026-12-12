@@ -19,6 +19,8 @@ leak), headed Chrome on a virtual display, persistent profile, closed after 15 i
 
 ## Tools
 
+Public listing data (search, newest, coming soon, car details) is read **signed out** through one shared anonymous browser context; only account tools and `get_vehicle(asAccount)` use the signed-in session. This keeps routine watching off the account's request allowance.
+
 Full reference for AI assistants: [docs/TOOLS.md](docs/TOOLS.md).
 
 | Tool | What it does |

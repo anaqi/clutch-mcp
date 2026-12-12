@@ -4,6 +4,7 @@ For AI assistants using this server. All tools are **read-only** GETs made from 
 
 ## Ground rules
 
+- Listing and lookup tools (`search`, `list_newest`, `list_coming_soon`, `get_vehicle`, `get_inspection_report`) read Clutch **signed out**, through one shared anonymous visitor. Account tools (trade-in, checkout, saved cars, orders, `get_vehicle` with `asAccount`) use the signed-in session. Clutch limits the signed-in session's daily requests, so keep `asAccount` for cars that matter.
 - Identify a car by its **VIN** (`get_vehicle.vin`): it is the only reliable key. A re-listing is confirmed only by an exact VIN match; the vehicle id changes.
 - `status` is as the signed-in account sees it, which can differ from a logged-out view. `reserved_for_you` means the car is held for this account.
 - Calls are light (1-3 requests), except `list_coming_soon` (about 60; at most hourly). Do not poll faster than every few minutes.
@@ -11,6 +12,8 @@ For AI assistants using this server. All tools are **read-only** GETs made from 
 - A field that is absent was not in Clutch's response.
 
 ## `get_vehicle`
+
+Input also takes `asAccount` (boolean, default false). By default the car is read **signed out** (`view: "signed_out"`), which needs no account request allowance and shows the same price, status, photos and notes for any normal car. Use `asAccount: true` (`view: "account"`) only for the car being bought: it is the only view that shows a hold for you (`reserved_for_you`).
 
 Input: `id` (number), `inspection` (optional boolean, adds the full report).
 Returns `id, vin, year, make, model, trim, status, buyable, price, wasPrice, adminFee, shippingFee, priceChangedAt, firstPricedAt, taxRate, mileage, exteriorColor, interiorColor, bodyStyle, drivetrain, transmission, engine, fuelType, cylinders, horsepower, seats, location, features[], warranty{description, monthsRemaining, kmRemaining, coverage[]}, sellerNotes{owners, accidents, keys, highlights, accidentDisclosure, activeRecalls, registeredIn, notes, carfaxUrl}, photos{real, count, urls[], stockPhotoOnly}, inspection{...}, rawState{...}, url`.

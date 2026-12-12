@@ -63,6 +63,7 @@ export async function launchBrowser(): Promise<Browser> {
     if (closing) return
     shared = null
     home = null
+    pub = null
     log('Chrome disconnected; it will relaunch on the next request')
   })
   return browser
@@ -73,6 +74,7 @@ async function closeShared(reason: string) {
   if (!pending) return
   shared = null
   home = null
+  pub = null
   closing = (async () => {
     try {
       await (await pending).close() // graceful, so cookies are written to the profile
@@ -271,6 +273,81 @@ export async function apiGet(apiPath: string, opts: { auth?: boolean } = {}): Pr
     res = await once()
   }
   lastUsed = Date.now()
+  return res
+}
+
+
+// ---- shared signed-out context ------------------------------------------------------------------------------------------
+// Public listing data does not need the account, so searches and car lookups use one anonymous visitor (a private browser
+// context with no Clutch cookies) kept for a while, instead of spending the signed-in session's request allowance.
+
+let pub: Promise<{ context: Awaited<ReturnType<Browser['createBrowserContext']>>; page: Page }> | null = null
+let pubUsed = 0
+const PUBLIC_IDLE_MS = 10 * 60 * 1000
+
+async function closePublic() {
+  const p = pub
+  pub = null
+  if (p) await (await p.catch(() => null))?.context.close().catch(() => {})
+}
+setInterval(() => {
+  if (pub && Date.now() - pubUsed > PUBLIC_IDLE_MS) void closePublic()
+}, 60_000).unref()
+
+async function publicPage() {
+  pubUsed = Date.now()
+  lastUsed = Date.now()
+  if (!pub) {
+    pub = (async () => {
+      const browser = await getBrowser()
+      const context = await browser.createBrowserContext()
+      const page = await context.newPage()
+      page.setDefaultNavigationTimeout(NAV_TIMEOUT_MS)
+      await page.goto(`${SITE}/`, { waitUntil: 'domcontentloaded' })
+      await new Promise(r => setTimeout(r, 2500))
+      return { context, page }
+    })().catch(e => {
+      pub = null
+      throw e
+    })
+  }
+  return (await pub).page
+}
+
+/** GET from the shared signed-out context. Same read-only rule as apiGet. */
+export async function publicGet(apiPath: string): Promise<ApiResult> {
+  if (!apiPath.startsWith('/')) throw new Error('publicGet path must start with /')
+  const once = async (): Promise<ApiResult> => {
+    const page = await publicPage()
+    return page.evaluate(
+      async (url: string) => {
+        const r = await fetch(url, { method: 'GET', credentials: 'include', headers: { 'x-clutch-csrf': '1', accept: 'application/json' } })
+        const text = await r.text()
+        let body: any = text
+        try {
+          body = text ? JSON.parse(text) : null
+        } catch {}
+        return { status: r.status, body }
+      },
+      `${API}${apiPath}`
+    )
+  }
+  let res: ApiResult
+  try {
+    res = await once()
+  } catch {
+    await closePublic() // the tab or browser went away; start a fresh visitor once
+    res = await once()
+  }
+  if (res.status === 202) {
+    const page = await publicPage()
+    await page.goto(`${SITE}/`, { waitUntil: 'domcontentloaded' }).catch(() => {})
+    await new Promise(r => setTimeout(r, 3500))
+    res = await once()
+  }
+  recordRequest(apiPath, res.status, 'public')
+  if (res.status === 429) recordLimit(res.body?.code, res.body?.retryAfterSeconds)
+  pubUsed = Date.now()
   return res
 }
 

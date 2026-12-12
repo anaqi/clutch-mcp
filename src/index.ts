@@ -29,17 +29,18 @@ server.registerTool(
   {
     title: 'Get a Clutch vehicle',
     description:
-      'Full detail for one Clutch.ca car, as the signed-in account sees it. Returns VIN (the only reliable way to identify a car), ' +
+      'Full detail for one Clutch.ca car. By default the signed-out view (same price, status, photos and notes for any normal car; field view=signed_out); pass asAccount=true to see it as the signed-in account (field view=account), which is what shows a hold for you. Returns VIN (the only reliable way to identify a car), ' +
       'status (available / reserved / reserved_for_you / sold / coming_soon / unavailable) and buyable, price and wasPrice (CAD, before tax), ' +
       'mileage, colours, features, warranty remaining, seller notes (owners, accidents, keys, disclosure), photo count and URLs ' +
       'and whether they are real photos (photos.real) or a stock photo, views (views today) and hot (true when Clutch shows its "N+ views today" badge: top 10% for views and at least 20), and the inspection summary (inspection.photosUploaded: Clutch\'s own flag that the listing photos are uploaded; it can be true long before a coming-soon car goes live, so it is not a go-live signal), tires (e.g. "Winter Tires" when Clutch includes them), and priceDropSignal (oldPrice and willSendTrigger from Clutch\'s marketing price-change record; likely what triggers its price-drop emails, unconfirmed). Pass inspection=true for the full 210-point report.',
     inputSchema: {
       id: z.number().int().positive().describe('Clutch vehicle id, e.g. 142807 from clutch.ca/vehicles/142807'),
       inspection: z.boolean().optional().describe('Also fetch the full inspection report (one extra call)'),
+      asAccount: z.boolean().optional().describe('Read it as the signed-in account (shows a hold for you and reserved_for_you). Default is the signed-out view, which does not use the account\'s request allowance; use asAccount only for the car being bought.'),
     },
     annotations: readOnly,
   },
-  async ({ id, inspection }) => run(() => getVehicle(id, { inspection }))
+  async ({ id, inspection, asAccount }) => run(() => getVehicle(id, { inspection, asAccount }))
 )
 
 server.registerTool(
