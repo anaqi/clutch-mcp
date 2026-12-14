@@ -67,8 +67,18 @@ Input: `vehicleId`. Returns `status`, `heldForYou`, `holdSecondsRemaining`, `hel
 ### `list_saved_cars`
 No input. Returns `saved[]` (id, vin, price, wasPrice, priceDrop, priceChangedAt, status, buyable), `savedIdsNotShown` (saved but no longer listed, usually sold or removed), `savedSearches[]` (name, emailFrequency, filters), `alertSettings`. Clutch's price-drop emails cannot be read; use `priceDrop` and `priceChangedAt`.
 
-### `get_order_status`
-No input. Orders with status, delivery or pickup details and open tasks. Empty until a purchase is completed. Personal details are removed.
+### Order tools
+All take an optional `order` (reference or id; default: newest active order) and return `found:false` when there is none. Contact details, identity-check ids and internal CRM fields are never returned (`get_order_delivery` does return the delivery address).
+
+| Tool | Returns |
+|---|---|
+| `get_order_status` | Overview: task names by bucket, balance, milestones |
+| `get_order_tasks` | Each task: `bucket` (`to_do`, `in_review`, `locked`, `done`), `waitingOn`, `dueDate`, documents and review status |
+| `get_order_details` | Price breakdown, `balance` (use this for what is owed), payments, ways to pay |
+| `get_order_documents` | Bill of sale / certificate availability, Carfax link, uploaded files. File contents are not downloaded |
+| `get_order_trade_in` | Trade-in values, offer expiry, trade-in tasks |
+| `get_order_warranty` | Plan and benefits, plan protection, added protections, warranty left on the car |
+| `get_order_delivery` | Address, booked time once there is one, milestones |
 
 ### Not available
 Clutch has no account message inbox (replies from staff arrive by email or SMS), so there is no messages tool. Price history is limited to the current price and the previous one (`price`, `wasPrice`, `priceChangedAt`, `firstPricedAt`).

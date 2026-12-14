@@ -5,7 +5,8 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod'
 import { getUsage, SessionError, shutdown } from './browser.js'
 import { listComingSoon } from './comingSoon.js'
-import { listNewest, getCheckoutState, getInspection, getOrderStatus, getTradeInCredit, getVehicle, listSavedCars, searchVehicles } from './clutch.js'
+import { listNewest, getCheckoutState, getInspection, getTradeInCredit, getVehicle, listSavedCars, searchVehicles } from './clutch.js'
+import { getOrderDelivery, getOrderDetails, getOrderDocuments, getOrderStatus, getOrderTasks, getOrderTradeIn, getOrderWarranty } from './orders.js'
 
 const server = new McpServer({ name: 'clutch', version: '0.1.0' })
 
@@ -143,16 +144,28 @@ server.registerTool(
   async () => run(() => listSavedCars())
 )
 
-server.registerTool(
-  'get_order_status',
-  {
-    title: 'Orders and delivery status',
-    description: 'Orders on this account (after a purchase) with their status, pickup/delivery details and open tasks. Empty until a purchase is completed. Personal details are removed.',
-    inputSchema: {},
-    annotations: readOnly,
-  },
-  async () => run(() => getOrderStatus())
-)
+const ORDER_TOOLS = [
+  ['get_order_status', 'Order overview', 'Where the order stands: tasks by bucket (to do / in review / locked / done), balance, and delivery milestones. Start here.', getOrderStatus],
+  ['get_order_tasks', 'Order tasks', 'Every order task with its bucket (to_do, in_review, locked, done), what a locked one waits on, due date, and uploaded documents with their review status.', getOrderTasks],
+  ['get_order_details', 'Order details and payments', 'Price breakdown (vehicle, plan, fees, trade-in, taxes, total), balance paid and remaining, each payment, and the ways to pay.', getOrderDetails],
+  ['get_order_documents', 'Order documents', 'Bill of sale and certificate availability, Carfax link, and the files uploaded for tasks with their review status.', getOrderDocuments],
+  ['get_order_trade_in', 'Order trade-in', 'The trade-in attached to the order: vehicle, market value, fee, credit, tax savings, lien, offer expiry, and its tasks.', getOrderTradeIn],
+  ['get_order_warranty', 'Order warranty and protection', 'The plan bought and its benefits, plan protection limits, added protections, and the warranty left on the car.', getOrderWarranty],
+  ['get_order_delivery', 'Order delivery', 'Delivery or pickup: address, any booked time, and the milestones from order confirmed to handed over.', getOrderDelivery],
+] as const
+
+for (const [name, title, description, fn] of ORDER_TOOLS) {
+  server.registerTool(
+    name,
+    {
+      title,
+      description: `${description} Read-only.`,
+      inputSchema: { order: z.string().optional().describe('Order reference (e.g. C-XXXXXXXX) or id; default is the newest active order') },
+      annotations: readOnly,
+    },
+    async ({ order }) => run(() => fn(order))
+  )
+}
 
 server.registerTool(
   'list_coming_soon',

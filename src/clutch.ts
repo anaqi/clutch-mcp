@@ -9,7 +9,7 @@ import { saveDebug } from './browser.js'
 const CDN = 'https://fastly.clutch.ca'
 export const photoUrl = (id: string) => `${CDN}/${id}.jpg`
 
-const clean = <T extends Record<string, any>>(o: T): Partial<T> =>
+export const clean = <T extends Record<string, any>>(o: T): Partial<T> =>
   Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== null && !(Array.isArray(v) && v.length === 0))) as Partial<T>
 
 const listCache = new Map<string, { at: number; body: any }>()
@@ -17,7 +17,7 @@ const LIST_TTL_MS = 5 * 60 * 1000
 
 type Scope = 'public' | 'session'
 
-async function get(path: string, opts: { auth?: boolean; scope?: Scope } = {}) {
+export async function get(path: string, opts: { auth?: boolean; scope?: Scope } = {}) {
   const scope = opts.scope ?? 'session'
   const cacheable = path.startsWith('/vehicles/locations/')
   const key = `${scope}:${path}`
@@ -604,19 +604,4 @@ export async function listSavedCars() {
     note:
       'Clutch sends price-drop and availability alerts by email only; they are not readable here. Use priceDrop/wasPrice and priceChangedAt to spot drops.',
   })
-}
-
-export async function getOrderStatus() {
-  const orders = (await get('/users/me/orders')) as any[]
-  if (!orders?.length) return { orders: [], note: 'No orders on this account yet.' }
-  const detailed = await Promise.all(
-    orders.map(async o => {
-      const [detail, tasks] = await Promise.all([
-        get(`/orders/${o.id}`).catch(() => o),
-        get(`/orders/${o.id}/activeTasks`).catch(() => null),
-      ])
-      return scrub({ ...detail, activeTasks: tasks ?? undefined })
-    })
-  )
-  return { orders: detailed }
 }
