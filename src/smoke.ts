@@ -2,7 +2,7 @@
 //   npm run smoke -- get /path          raw API GET
 //   npm run smoke -- vehicle <id> [inspection]
 //   npm run smoke -- newest [limit]
-//   npm run smoke -- search make=Infiniti model=QX60 ...
+//   npm run smoke -- search make=Honda model=CR-V ...
 import { apiGet, shutdown } from './browser.js'
 import { listComingSoon } from './comingSoon.js'
 import { listNewest, getCheckoutState, getTradeInCredit, getVehicle, listSavedCars, searchVehicles, type SearchOpts } from './clutch.js'

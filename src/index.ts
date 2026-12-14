@@ -83,12 +83,12 @@ server.registerTool(
   {
     title: 'Search Clutch listings',
     description:
-      'Search the shop with filters; same fields as list_newest. Make/model are names as shown on the site (e.g. make "Infiniti", model "QX60"). ' +
+      'Search the shop with filters; same fields as list_newest. Make/model are names as shown on the site (e.g. make "Honda", model "CR-V"). ' +
       'Returns total matches and the page. Unlike list_newest this includes reserved and coming-soon cars (marked in status) unless availableOnly is set; available cars come first, then coming soon, then reserved, each newest first.',
     inputSchema: {
       make: z.string().optional(),
       model: z.string().optional(),
-      text: z.string().optional().describe('Free text, e.g. "QX60 Sensory"'),
+      text: z.string().optional().describe('Free text, e.g. "CR-V Touring"'),
       yearMin: z.number().int().optional(),
       yearMax: z.number().int().optional(),
       priceMin: z.number().optional(),
