@@ -185,16 +185,38 @@ export const getOrderWarranty = (ref?: string) =>
 
 // ---- delivery ---------------------------------------------------------------------------------------------------------
 
+/** Clutch stores a date-only booking as time "00:00:00"; that is a placeholder, not a booked time. */
+const bookedTime = (t: unknown) => (typeof t === 'string' && t && !/^00:00(:00)?$/.test(t) ? t : undefined)
+
+/** The delivery booking, from the order's own fields. Only plain values leave here (no locations, contacts or ids). */
+function scheduleOf(o: any) {
+  const sched = o.deliveryDetails?.scheduledAt || {}
+  // Live slots only: a slot flagged isDeleted was released or replaced.
+  const slots = (o.activities || []).map((a: any) => a?.activitySlot).filter((s: any) => s && !s.isDeleted)
+  const slot = slots[0] || {}
+  const plain = (w: any) => (w && typeof w === 'object' ? clean(Object.fromEntries(Object.entries(w).filter(([k, x]) => x !== null && typeof x !== 'object' && !/phone|email|name|id$/i.test(k)))) : w ?? undefined)
+  const act = (o.activities || [])[0] || {}
+  const proposal = plain(act.dispatchWindowProposal)
+  const confirmation = plain(act.dispatchWindowConfirmation)
+  return clean({
+    scheduledDate: sched.date ?? slot.date,
+    scheduledTime: bookedTime(sched.time) ?? bookedTime(slot.time),
+    dispatchWindowProposal: proposal && Object.keys(proposal as object).length ? proposal : undefined,
+    dispatchWindowConfirmation: confirmation && Object.keys(confirmation as object).length ? confirmation : undefined,
+  })
+}
+
 export const getOrderDelivery = (ref?: string) =>
   withOrder(ref, async o => {
     const tracker = await get(`/orders/${o.id}/tracker`)
-    const { address, location, ...rest } = o.deliveryDetails || {}
+    const sched = scheduleOf(o)
     return clean({
       ...head(o),
       handover: tracker.handoverKind,
-      // schedule fields only appear once a time is booked, so pass through whatever plain values Clutch sends
-      details: clean(Object.fromEntries(Object.entries(rest).filter(([k, x]) => typeof x !== 'object' && !/phone|email|name|id$/i.test(k)))),
-      address: address?.raw,
+      deliveryType: o.deliveryDetails?.type,
+      ...sched,
+      note: sched.scheduledDate && !sched.scheduledTime ? 'Date is booked; Clutch has not set a time or window yet.' : !sched.scheduledDate ? 'No delivery date booked yet.' : undefined,
+      address: o.deliveryDetails?.address?.raw,
       milestones: (tracker.milestones || []).map((m: any) => clean({ step: m.id, state: m.state, completedAt: m.completedAt, expectedAt: m.expectedAt ?? m.scheduledAt })),
     })
   })
@@ -212,6 +234,7 @@ export const getOrderStatus = (ref?: string) =>
       ...head(o),
       placedAt: o.pendingAt ?? o.createdAt,
       tasks: summarize(tasks),
+      delivery: (() => { const d = scheduleOf(o); return clean({ scheduledDate: d.scheduledDate, scheduledTime: d.scheduledTime }) })(),
       balance: pay ? balanceOf(pay) : undefined,
       milestones: tracker?.milestones?.map((m: any) => clean({ step: m.id, state: m.state })),
     })

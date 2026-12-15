@@ -72,13 +72,13 @@ All take an optional `order` (reference or id; default: newest active order) and
 
 | Tool | Returns |
 |---|---|
-| `get_order_status` | Overview: task names by bucket, balance, milestones |
+| `get_order_status` | Overview: task names by bucket, balance, booked delivery date, milestones |
 | `get_order_tasks` | Each task: `bucket` (`to_do`, `in_review`, `locked`, `done`), `waitingOn`, `dueDate`, documents and review status |
 | `get_order_details` | Price breakdown, `balance` (use this for what is owed), payments, ways to pay |
 | `get_order_documents` | Bill of sale / certificate availability, Carfax link, uploaded files. File contents are not downloaded |
 | `get_order_trade_in` | Trade-in values, offer expiry, trade-in tasks |
 | `get_order_warranty` | Plan and benefits, plan protection, added protections, warranty left on the car |
-| `get_order_delivery` | Address, booked time once there is one, milestones |
+| `get_order_delivery` | Address, `scheduledDate`, `scheduledTime` and `dispatchWindowProposal` / `dispatchWindowConfirmation` once Clutch sets them (a date alone means no time is booked yet), milestones |
 
 ### Not available
 Clutch has no account message inbox (replies from staff arrive by email or SMS), so there is no messages tool. Price history is limited to the current price and the previous one (`price`, `wasPrice`, `priceChangedAt`, `firstPricedAt`).

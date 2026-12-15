@@ -40,7 +40,7 @@ Full reference for AI assistants: [docs/TOOLS.md](docs/TOOLS.md).
 | `get_order_documents(order?)` | Bill of sale and certificate availability, Carfax link, uploaded files |
 | `get_order_trade_in(order?)` | Trade-in attached to the order and its tasks |
 | `get_order_warranty(order?)` | Plan, protection limits, warranty left on the car |
-| `get_order_delivery(order?)` | Delivery address, booked time, milestones |
+| `get_order_delivery(order?)` | Delivery address, booked date, time or window once set, milestones |
 
 Clutch has no account message inbox (staff replies and price-drop alerts go out by email/SMS), so there is no messages tool.
 
